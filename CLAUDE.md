@@ -30,9 +30,10 @@ HAL sayesinde router simülatöre mi robota mı gittiğini bilmez.
 Beyin seçimi `.env` içinde `BEYIN=claude|sahte` (boşsa kural beyni). Simülatör/robot geçişi `ROBOT_PORT` ile.
 
 ## Sözleşmeler (özet — ayrıntı `contracts/`)
-- **A1 face_track** (~15 Hz, sadece refleks): `{type:"face_track", t, present, x, y (0–1, sol üst 0,0), looking_at_robot}`
-- **A2 event**: `{type:"event", t, event, confidence (≥0.6), duration_s}` · event ∈ `user_arrived, user_left, smile, yawn, drowsy, looking_at_robot_long`
-- **B1** router → beyin: `{now, current_mood{emotion,intensity}, session{user_present_minutes,last_break_minutes_ago}, recent_events[{event,ago_s}], memories[≤5]}`
+- **A1 face_track** (~15 Hz, sadece refleks): `{type:"face_track", t, present, x, y (0–1, sol üst 0,0), looking_at_robot, head_dir?, head_yaw?, head_pitch?}` · head_dir ∈ `center, left, right, up, down` (kullanıcının kendi yönü; 0.2'de eklendi, isteğe bağlı)
+- **A2 event**: `{type:"event", t, event, confidence (≥0.6), duration_s, label?}` · event ∈ `user_arrived, user_left, smile, yawn, drowsy, looking_at_robot_long, sad, angry, surprised` + 0.2 (8 Aralık): `hand_near, face_covered, face_uncovered, head_down_long, answer_yes, answer_no, room_dark, room_bright, second_face_appeared, second_face_gone, hand_wave, thumbs_up, middle_finger, stop, shush, salute, object_appeared, object_gone, object_shown`
+  - `label` sadece `object_*` olaylarında ve zorunlu; liste `contracts.ObjectLabel` (cup, bottle, cell phone, game controller, remote, sports ball, teddy bear, bear, book, laptop, scissors, backpack, umbrella, apple, banana, orange, bowl).
+- **B1** router → beyin: `{now, current_mood{emotion,intensity}, session{user_present_minutes,last_break_minutes_ago}, recent_events[{event,ago_s,label?}], memories[≤5]}`
 - **B2** beyin → router: `{emotion, intensity 0–1, duration_s, memory_note|null, reason, clip|null}` · emotion ∈ `idle, happy, curious, sleepy, sad, playful, startled`
   - `clip` (isteğe bağlı): beynin istediği klibin adı = dosya adı (`motion/clips/hapsirma.json` → `"hapsirma"`, kimlik kuralı `contracts.clip_id()`, ESP32 aktarıcısıyla aynı). Boş → duyguya göre klip. Bilinmeyen ad → router yok sayar, loglar, duyguya göre devam eder.
   - Bozuk JSON / liste dışı duygu / >5 sn gecikme → router sessizce `idle`'a düşer ve loglar. Sistem LLM yüzünden asla durmaz; kurallı beyin yedekte kalır.

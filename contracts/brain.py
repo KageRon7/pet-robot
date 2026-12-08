@@ -9,7 +9,7 @@ from datetime import datetime
 
 from pydantic import Field, ValidationError
 
-from .common import ContractModel, Emotion, EventType
+from .common import ContractModel, Emotion, EventType, ObjectLabel
 
 logger = logging.getLogger(__name__)
 
@@ -33,6 +33,8 @@ class RecentEvent(ContractModel):
 
     event: EventType
     ago_s: float = Field(ge=0, description="Olayın kaç saniye önce olduğu")
+    # Sözleşme 0.2: eşya olaylarında hangi eşya olduğu beyne kadar taşınır (diğerlerinde boş).
+    label: ObjectLabel | None = Field(default=None, description="Eşya adı; sadece object_* olaylarında")
 
 
 class BrainContext(ContractModel):
