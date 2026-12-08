@@ -2,6 +2,7 @@
   "format": "C3-taslak",
   "name": "yerlesme",
   "emotion": "idle",
+  "kind": "mood",
   "loop": true,
   "duration_ms": 14400,
   "keys": [

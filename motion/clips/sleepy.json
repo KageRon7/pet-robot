@@ -2,6 +2,7 @@
   "format": "C3-taslak",
   "name": "esneme(yorgunluk)",
   "emotion": "sleepy",
+  "kind": "mood",
   "loop": false,
   "duration_ms": 3010,
   "keys": [

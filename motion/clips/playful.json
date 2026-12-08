@@ -2,6 +2,7 @@
   "format": "C3-taslak",
   "name": "Yakalandık",
   "emotion": "playful",
+  "kind": "mood",
   "loop": false,
   "duration_ms": 4420,
   "keys": [

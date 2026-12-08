@@ -2,6 +2,7 @@
   "format": "C3-taslak",
   "name": "meraklı",
   "emotion": "curious",
+  "kind": "mood",
   "loop": false,
   "duration_ms": 2400,
   "keys": [

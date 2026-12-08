@@ -2,6 +2,7 @@
   "format": "C3-taslak",
   "name": "irkilme",
   "emotion": "startled",
+  "kind": "mood",
   "loop": false,
   "duration_ms": 3370,
   "keys": [

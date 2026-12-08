@@ -1,7 +1,8 @@
 {
   "format": "C3-taslak",
   "name": "gunaydın ",
-  "emotion": "idle",
+  "emotion": "happy",
+  "kind": "special",
   "loop": true,
   "duration_ms": 16400,
   "keys": [

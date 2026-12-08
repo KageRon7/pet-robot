@@ -48,6 +48,15 @@ FORMAT_ADI = "C3-taslak"
 #   bounce = hafif aşıp geri gelen esnek hareket, stop = yavaşlayıp durur
 GECERLI_GECISLER = ("smooth", "linear", "snap", "bounce", "stop")
 
+# Klibin "duygu" etiketi beynin bildiği 7 duygudan biri olmalı (contracts.Emotion ile aynı liste).
+GECERLI_DUYGULAR = ("idle", "happy", "curious", "sleepy", "sad", "playful", "startled")
+
+# Klibin "türü" (isteğe bağlı "kind" alanı; yoksa "mood" sayılır):
+#   mood    -> o duygunun sıradan klibi; duyguya göre rastgele seçilebilir
+#   special -> tek seferlik özel tepki (günaydın, hapşırma...); sadece adıyla istenince oynar
+#   move    -> avatarın vücut hareketi (yürüme, oturma); duygudan bağımsız
+GECERLI_TURLER = ("mood", "special", "move")
+
 # bounce geçişinin ne kadar "aşacağını" belirleyen sabit (atölyedeki değerle aynı)
 ESNEKLIK = 1.70158 * 1.2
 
@@ -134,6 +143,7 @@ class Klip:
     duygu: str
     dongu: bool
     kareler: Tuple[Kare, ...]
+    tur: str = "mood"  # "mood", "special" ya da "move" (yukarıdaki GECERLI_TURLER)
 
     @property
     def sure_ms(self) -> float:
@@ -236,12 +246,36 @@ class KlipYukleyici:
                                 yuz=KlipYukleyici._yuz_olustur(ham.get("face"), sira)))
 
         kareler.sort(key=lambda k: k.t_ms)   # Zamana göre sırala (python sort kararlıdır)
+        ad = str(veri.get("name") or varsayilan_ad).strip()
         return Klip(
-            ad=str(veri.get("name") or varsayilan_ad).strip(),
-            duygu=str(veri.get("emotion") or "idle"),
+            ad=ad,
+            duygu=KlipYukleyici._duygu_al(veri.get("emotion"), ad),
             dongu=bool(veri.get("loop", False)),
             kareler=tuple(kareler),
+            tur=KlipYukleyici._tur_al(veri.get("kind"), ad),
         )
+
+    # Klibin duygu etiketini okur. Etiket yoksa ya da 7 duygudan biri değilse
+    # uyarı yazar ve "idle" kabul eder (klip yine de oynar, program durmaz).
+    @staticmethod
+    def _duygu_al(ham: Any, ad: str) -> str:
+        duygu = str(ham or "").strip().lower()
+        if duygu not in GECERLI_DUYGULAR:
+            logger.warning("'%s' klibinin duygu etiketi '%s' geçersiz ya da eksik; 'idle' sayıldı.", ad, ham)
+            return "idle"
+        return duygu
+
+    # Klibin türünü okur (mood / special / move). Alan yoksa "mood" sayılır;
+    # bilinmeyen bir değer gelirse uyarı yazar ve yine "mood" kabul eder.
+    @staticmethod
+    def _tur_al(ham: Any, ad: str) -> str:
+        if ham is None:
+            return "mood"
+        tur = str(ham).strip().lower()
+        if tur not in GECERLI_TURLER:
+            logger.warning("'%s' klibinin türü '%s' bilinmiyor; 'mood' sayıldı.", ad, ham)
+            return "mood"
+        return tur
 
     @staticmethod
     def klasorden_yukle(klasor: Path) -> Dict[str, Klip]:

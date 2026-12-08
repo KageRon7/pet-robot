@@ -9,7 +9,8 @@ Bu klasöre Yüz Atölyesi'nden dışa aktarılan animasyon klipleri konur. Her 
 1. [Yüz Atölyesi](https://claude.ai/artifact/7tgRi9gK8AVZMqchB9Hv9t)'nde animasyonu yap, dışa aktar ve `.json` dosyasını indir.
 2. Dosyanın adını duygunun İngilizce adıyla ver: `idle`, `happy`, `curious`, `sleepy`, `sad`, `playful`, `startled`. Aynı duygunun ikinci versiyonu için `happy_2.json` gibi bir ad kullan.
 3. GitHub'da bu klasörü aç (`motion/clips`), sağ üstten **Add file → Upload files** seç ve dosyayı sürükle.
-4. Alttaki kutuya kısa bir not yaz (örnek: "mutlu klibi ilk versiyon") ve **Commit changes**'e bas.
+4. Yüklemeden önce dosyada iki etiketi kontrol et: `"emotion"` 7 duygudan biri olmalı (idle, happy, curious, sleepy, sad, playful, startled); hemen altına `"kind"` yaz: sıradan duygu klibiyse `"mood"`, günaydın/hapşırma gibi tek seferlik özel tepkiyse `"special"`, avatarın yürüme/oturma hareketiyse `"move"`.
+5. Alttaki kutuya kısa bir not yaz (örnek: "mutlu klibi ilk versiyon") ve **Commit changes**'e bas.
 
 Aynı adla tekrar yüklersen eski dosyanın yerine geçer; eski hali GitHub geçmişinde kalır, kaybolmaz.
 
