@@ -1,7 +1,8 @@
 {
   "format": "C3-taslak",
   "name": "yavasuyanma ",
-  "emotion": "idle",
+  "emotion": "sleepy",
+  "kind": "special",
   "loop": true,
   "duration_ms": 16000,
   "keys": [

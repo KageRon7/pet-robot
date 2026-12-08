@@ -2,6 +2,7 @@
   "format": "C3-taslak",
   "name": "adsız klip",
   "emotion": "sad",
+  "kind": "mood",
   "loop": false,
   "duration_ms": 2380,
   "keys": [

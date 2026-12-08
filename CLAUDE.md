@@ -40,7 +40,8 @@ Beyin seçimi `.env` içinde `BEYIN=claude|sahte` (boşsa kural beyni). Simülat
 - **C1** mantıksal poz (router → HAL): `{body_yaw, head_pan, head_tilt, ear_left, ear_right, ms}`
 - **C2** kablo (HAL → ESP32, 115200 baud, tek satır JSON + `\n`): `{v:1, seq, cmd: move|ping|neutral|anim, deg:[S0..S4], ms, name}` → `{ack:seq, ok}` / hata: `bad_json, bad_cmd, out_of_range`
   - ESP32: millis() ile yumuşak geçiş, sınır dışı açıyı reddeder, 3 sn mesaj yoksa nötre döner. Python her 1 sn `ping` atar. `anim` ESP32'ye gömülü klibi adıyla oynatır (bilinmeyen ad → `bad_cmd`); 256 karakterden uzun mesaj reddedilir.
-- **C3** animasyon klibi (Yüz Atölyesi → `motion/clips/*.json`): `{format:"C3", name, emotion, loop, duration_ms, keys:[{t_ms, ease, face{...}, pose{C1}}]}`
+- **C3** animasyon klibi (Yüz Atölyesi → `motion/clips/*.json`): `{format:"C3", name, emotion, kind?, loop, duration_ms, keys:[{t_ms, ease, face{...}, pose{C1}}]}`
+  - `emotion` 7 duygudan biri (duygu etiketi). `kind` (isteğe bağlı, yoksa `mood`) ∈ `mood` (duyguya göre rastgele seçilebilir), `special` (tek seferlik tepki, sadece adıyla oynar), `move` (avatarın yürüme/oturma hareketi). Her yeni klip bu iki etiketle gelir; `motion/tests/test_klip_etiketleri.py` denetler.
   - ease ∈ `smooth, stop, linear, snap, bounce` · ≥2 kare, ilk `t_ms`=0 · pose C1 aralıklarını aşmaz.
   - Router 25 adım/sn oynatır: her 40 ms'de ara pozu (Yüz Atölyesi'yle aynı ease hesabı) `ms:40` ile C1 olarak yollar. Bir duyguya birden çok klip → router rastgele seçer. Beyin normalde sadece duygu seçer; isterse B2 `clip` ile belirli bir klibi adıyla ister.
 - Sabit listeler kapalıdır: listede olmayan değer gönderilmez, alıcı yok sayar.
