@@ -11,8 +11,11 @@ from contracts import (
     Emotion,
     EventType,
     FaceTrack,
+    HeadDir,
+    ObjectLabel,
     PerceptionEvent,
     Pose,
+    RecentEvent,
     SerialCommand,
     SerialReply,
     clip_id,
@@ -87,6 +90,57 @@ def test_messages_are_frozen():
     msg = PerceptionEvent(t=5.0, event=EventType.YAWN, confidence=0.7, duration_s=2.0)
     with pytest.raises(ValidationError):
         msg.confidence = 0.1
+
+
+# ---------- Sözleşme 0.2: Mustafa'nın yeni olayları ----------
+
+YENI_OLAYLAR = [
+    "hand_near", "face_covered", "face_uncovered", "head_down_long", "answer_yes", "answer_no",
+    "room_dark", "room_bright", "second_face_appeared", "second_face_gone", "hand_wave",
+    "thumbs_up", "middle_finger", "stop", "shush", "salute",
+]
+
+
+# Eşya dışındaki 16 yeni olay label olmadan kabul edilmeli.
+@pytest.mark.parametrize("olay", YENI_OLAYLAR)
+def test_new_events_accepted(olay):
+    msg = PerceptionEvent(t=1.0, event=olay, confidence=0.7, duration_s=0)
+    assert msg.event == olay and msg.label is None
+
+
+# Eşya olayları label ile gelmeli; gözün yazdığı satır aynen okunabilmeli.
+@pytest.mark.parametrize("olay", ["object_appeared", "object_gone", "object_shown"])
+def test_object_events_need_label(olay):
+    raw = json.dumps({"type": "event", "t": 1.0, "event": olay, "confidence": 0.8,
+                      "duration_s": 1.2, "label": "game controller"})
+    assert PerceptionEvent.from_json(raw).label is ObjectLabel.GAME_CONTROLLER
+    with pytest.raises(ValidationError):
+        PerceptionEvent(t=1.0, event=olay, confidence=0.8, duration_s=0)
+
+
+# Eşya olmayan olayda label, ya da listede olmayan eşya adı reddedilmeli.
+def test_label_rules():
+    with pytest.raises(ValidationError):
+        PerceptionEvent(t=1.0, event="smile", confidence=0.8, duration_s=0, label="cup")
+    with pytest.raises(ValidationError):
+        PerceptionEvent(t=1.0, event="object_shown", confidence=0.8, duration_s=0, label="kedi mamasi")
+
+
+# A1: yeni baş yönü alanları isteğe bağlı; eski göz göndermese de mesaj geçerli.
+def test_face_track_head_direction():
+    raw = ('{"type": "face_track", "t": 1.0, "present": true, "x": 0.5, "y": 0.4, '
+           '"looking_at_robot": true, "head_dir": "left", "head_yaw": -12.4, "head_pitch": 3.1}')
+    msg = FaceTrack.from_json(raw)
+    assert msg.head_dir is HeadDir.LEFT and msg.head_yaw == -12.4
+    assert FaceTrack(t=1.0, present=True, x=0.5, y=0.4, looking_at_robot=True).head_dir is None
+    with pytest.raises(ValidationError):
+        FaceTrack(t=1.0, present=True, x=0.5, y=0.4, looking_at_robot=True, head_dir="sideways")
+
+
+# B1: eşya adı beyne kadar taşınabilmeli.
+def test_recent_event_label():
+    assert RecentEvent(event="object_shown", ago_s=2, label="cup").label is ObjectLabel.CUP
+    assert RecentEvent(event="smile", ago_s=2).label is None
 
 
 # ---------- B1 / B2: beyin ----------

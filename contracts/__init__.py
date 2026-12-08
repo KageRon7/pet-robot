@@ -1,4 +1,4 @@
-"""Modüller arası mesajların Pydantic modelleri (Arayüz Sözleşmeleri v0.1).
+"""Modüller arası mesajların Pydantic modelleri (Arayüz Sözleşmeleri v0.2).
 
 Kullanım:
     from contracts import PerceptionEvent, EventType
@@ -6,7 +6,7 @@ Kullanım:
 """
 
 from .brain import BrainContext, Decision, Mood, RecentEvent, Session
-from .common import CONTRACT_VERSION, ContractModel, Emotion, EventType
+from .common import CONTRACT_VERSION, OBJECT_EVENTS, ContractModel, Emotion, EventType, HeadDir, ObjectLabel
 from .motion import (
     EAR_DOWN_DEG,
     EAR_NEUTRAL,
@@ -27,6 +27,9 @@ __all__ = [
     "ContractModel",
     "Emotion",
     "EventType",
+    "ObjectLabel",
+    "HeadDir",
+    "OBJECT_EVENTS",
     "FaceTrack",
     "PerceptionEvent",
     "MIN_EVENT_CONFIDENCE",
