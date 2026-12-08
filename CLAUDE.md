@@ -47,14 +47,14 @@ Beyin seçimi `.env` içinde `BEYIN=claude|sahte` (boşsa kural beyni). Simülat
 ## Servo eşlemesi (beta, 5 servo)
 | Kanal | Eklem | Mantıksal aralık | Parça |
 |---|---|---|---|
-| S0 | body_yaw (gövde, Ø75 rulman) | −45° … +45° | MG996R |
+| S0 | body_yaw (gövde, Ø75 rulman) | −45° … +45° | MG90S |
 | S1 | head_pan | −90° … +90° (0 = gövdeyle aynı yön) | MG90S |
 | S2 | head_tilt | −10° … +45° | MG90S |
 | S3 | ear_left (3 parçalı, ipli) | 0 (yatık) … 1 (dik) | MG90S |
 | S4 | ear_right | 0 … 1 (servo ayna takılı, kalibrasyonda "ters") | MG90S |
 
 Kulak → derece: 1 = 150°, 0 = 60°, nötr 0.8 ≈ 132° (sağ kulak ters: 1 = 30°, 0 = 120°). Kodda `contracts/motion.py`: `EAR_UP_DEG, EAR_DOWN_DEG, EAR_NEUTRAL, ear_to_deg()`.
-Güç: 5V 5A harici, ESP32 ile ortak GND; servolar ESP32'den beslenmez. Yüz ekranı: 2.4" ILI9341 SPI 320×240.
+Güç: bilgisayara tek USB-C kablo (güç + veri, ayrı adaptör yok; 16 Kas / 7 Ara kararı). Kablo en fazla 3 A taşır: aynı anda en fazla 2 motor hareket eder, ≥2200 µF kapasitör, servolar ESP32'nin 3V3'ünden değil USB-C ara kartının 5V hattından beslenir, ortak GND. Yetmezse B planı: şarj aleti + USB-C kutusu. Yüz ekranı: 2.4" ILI9341 SPI 320×240.
 Kuyruk ve patiler vize sonrası (yeni sözleşme sürümüyle girer). Ölçü değişirse önce teknik resim, sonra sözleşme güncellenir.
 
 Not: Yüz ekranı ESP32'de; klipler derlemede `firmware/animasyon_oynatma/klipleri_hazirla.py` ile `motion/clips/`'ten otomatik karta gömülür ve `anim` ile oynatılır. Klip adı = `contracts.clip_id()` (Türkçe harf → ASCII: `derın_uyku` → `derin_uyku`).
