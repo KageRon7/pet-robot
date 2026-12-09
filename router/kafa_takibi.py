@@ -139,7 +139,7 @@ class KafaTakipci:
 
     def _takip_et(self, x: float, y: float, simdi: float, bas_yaw=None, bas_pitch=None) -> None:
         hedef_pan, hedef_tilt = self.hedef_acilar(x, y, bas_yaw, bas_pitch)
-        hedef_pan, hedef_tilt = self.hedef_acilar(x, y)
+        
         if not self._takipte:
             self._takipte = True
             self._pan, self._tilt = hedef_pan, hedef_tilt

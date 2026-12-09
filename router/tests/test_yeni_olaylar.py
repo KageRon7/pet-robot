@@ -91,3 +91,13 @@ def test_kucuk_bas_donusu_yok_sayilir():
 
 def test_eski_goz_bas_bilgisi_yok():
     assert _takipci().hedef_acilar(0.5, 0.5) == (0.0, 0.0)
+
+
+
+# Baş yönü yuz_geldi'den gonder'e kadar ulaşmalı (sadece hedef_acilar'ı denemek yetmez).
+def test_bas_yonu_yuz_geldiden_gecer():
+    gonderilen = []
+    t = KafaTakipci(gonder=lambda p, ti, ms: gonderilen.append(p), idle_don=lambda: None,
+                    klip_oynuyor=lambda s: False)
+    t.yuz_geldi(0.5, 0.5, True, True, 0.0, bas_yaw=30.0, bas_pitch=None)
+    assert gonderilen and gonderilen[0] != 0
