@@ -34,3 +34,6 @@ recordings/
 
 # Yüz verisi (sadece sayılar, görüntü yok): kişisel, şimdilik GitHub'a gönderilmez
 veri/
+
+__pycache__/
+*.pyc
