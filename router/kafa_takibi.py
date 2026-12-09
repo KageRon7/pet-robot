@@ -77,8 +77,8 @@ class KafaTakipci:
         deger = (abs(fark) - OLU_BOLGE) / (0.5 - OLU_BOLGE)
         return min(1.0, deger) * (1.0 if fark > 0 else -1.0)
 
-    @staticmethod
     
+    @staticmethod
     def _bas_eki(aci: float | None) -> float:
         """Kullanıcının baş açısını (derece) kedinin ek açısına çevirir; küçük dönüşlerde ya da bilgi yoksa 0."""
         if aci is None or abs(aci) < BAS_OLU_BOLGE:
