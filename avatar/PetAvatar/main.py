@@ -1,6 +1,10 @@
 import sys
 import ctypes
 import time
+from pathlib import Path
+PROJE_KOKU = Path(__file__).resolve().parents[2]
+if str(PROJE_KOKU) not in sys.path:
+    sys.path.append(str(PROJE_KOKU))
 from PySide6.QtWidgets import QApplication, QMainWindow
 from PySide6.QtCore import Qt, QTimer, QRect, QPoint
 from PySide6.QtGui import QCursor, QPainter

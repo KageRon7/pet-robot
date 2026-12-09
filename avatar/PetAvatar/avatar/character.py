@@ -40,12 +40,18 @@ class KediKarakteri(QWidget):
         )
         self.yuz.raise_()
 
-        su_anki_dizin = os.path.dirname(os.path.abspath(__file__))
-        ana_dizin = os.path.dirname(su_anki_dizin)
-        clips_klasoru = Path(ana_dizin) / 'motion' / 'clips'
+        pet_avatar_dizini = Path(__file__).resolve().parents[1]
+        proje_koku = Path(__file__).resolve().parents[3]
+        ortak_clips_klasoru = proje_koku / "motion" / "clips"
+        avatar_clips_klasoru = pet_avatar_dizini / "avatar_clips"
 
         # --- ORTAK PET ROBOT DAVRANIŞ KÖPRÜSÜ ---
-        self.kopru = PetRobotKoprusu(clips_klasoru, port=5555, parent=self)
+        self.kopru = PetRobotKoprusu(
+            ortak_clips_klasoru,
+            avatar_clips_klasoru=avatar_clips_klasoru,
+            port=5555,
+            parent=self,
+        )
         self.kopru.duygu_komutu_geldi.connect(self.duygu_degistir)
         self.kopru.bakis_komutu_geldi.connect(self.mediapipe_bakis_guncelle)
 
