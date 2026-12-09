@@ -31,6 +31,26 @@ OLAY_DUYGU: dict[EventType, list[Emotion]] = {
     EventType.SAD: [Emotion.SAD],
     EventType.ANGRY: [Emotion.STARTLED],
     EventType.SURPRISED: [Emotion.CURIOUS],
+    # Sözleşme 0.2 (gerçek tepkiler brain/ayarlar.py'de; burası sadece test verisi)
+    EventType.HAND_NEAR: [Emotion.CURIOUS],
+    EventType.FACE_COVERED: [Emotion.CURIOUS],
+    EventType.FACE_UNCOVERED: [Emotion.PLAYFUL, Emotion.HAPPY],
+    EventType.HEAD_DOWN_LONG: [Emotion.PLAYFUL, Emotion.CURIOUS],
+    EventType.ANSWER_YES: [Emotion.HAPPY],
+    EventType.ANSWER_NO: [Emotion.SAD],
+    EventType.ROOM_DARK: [Emotion.SLEEPY],
+    EventType.ROOM_BRIGHT: [Emotion.CURIOUS, Emotion.STARTLED],
+    EventType.SECOND_FACE_APPEARED: [Emotion.CURIOUS],
+    EventType.SECOND_FACE_GONE: [Emotion.IDLE],
+    EventType.HAND_WAVE: [Emotion.HAPPY],
+    EventType.THUMBS_UP: [Emotion.HAPPY],
+    EventType.MIDDLE_FINGER: [Emotion.SAD],
+    EventType.STOP: [Emotion.IDLE],
+    EventType.SHUSH: [Emotion.SLEEPY],
+    EventType.SALUTE: [Emotion.PLAYFUL],
+    EventType.OBJECT_APPEARED: [Emotion.CURIOUS],
+    EventType.OBJECT_GONE: [Emotion.IDLE],
+    EventType.OBJECT_SHOWN: [Emotion.CURIOUS, Emotion.PLAYFUL],
 }
 
 NEDENLER: dict[EventType, str] = {
@@ -43,6 +63,25 @@ NEDENLER: dict[EventType, str] = {
     EventType.SAD: "Kullanıcı üzgün görünüyor",
     EventType.ANGRY: "Kullanıcı sinirli, ürktüm",
     EventType.SURPRISED: "Kullanıcı şaşırdı, merak ettim",
+    EventType.HAND_NEAR: "El yaklaştı, koklamak istiyorum",
+    EventType.FACE_COVERED: "Yüzünü kapattı, nereye gitti?",
+    EventType.FACE_UNCOVERED: "Ce-ee!",
+    EventType.HEAD_DOWN_LONG: "Telefona daldı, ilgi istiyorum",
+    EventType.ANSWER_YES: "Evet dedi",
+    EventType.ANSWER_NO: "Hayır dedi",
+    EventType.ROOM_DARK: "Oda karardı, uykum geldi",
+    EventType.ROOM_BRIGHT: "Oda aydınlandı",
+    EventType.SECOND_FACE_APPEARED: "Biri daha geldi, merak ettim",
+    EventType.SECOND_FACE_GONE: "Misafir gitti",
+    EventType.HAND_WAVE: "El salladı, mutlu oldum",
+    EventType.THUMBS_UP: "Başparmak kaldırdı",
+    EventType.MIDDLE_FINGER: "Orta parmak gösterdi, küstüm",
+    EventType.STOP: "Dur dedi, duruyorum",
+    EventType.SHUSH: "Şşş dedi, sessizim",
+    EventType.SALUTE: "Asker selamı verdi",
+    EventType.OBJECT_APPEARED: "Masaya bir şey geldi",
+    EventType.OBJECT_GONE: "Eşya gitti",
+    EventType.OBJECT_SHOWN: "Bana bir şey gösteriyor",
 }
 
 ANI_NOTLARI: dict[EventType, str] = {
@@ -55,6 +94,12 @@ ANI_NOTLARI: dict[EventType, str] = {
     EventType.SAD: "Kullanıcı bu saatte üzgündü",
     EventType.ANGRY: "Kullanıcı bu saatte sinirliydi",
     EventType.SURPRISED: "Kullanıcı bu saatte şaşırdı",
+    EventType.FACE_UNCOVERED: "Kullanıcı kediyle saklambaç oynadı",
+    EventType.HEAD_DOWN_LONG: "Kullanıcı bu saatte telefona daldı",
+    EventType.SECOND_FACE_APPEARED: "Kullanıcının yanına biri geldi",
+    EventType.HAND_WAVE: "Kullanıcı kediye el salladı",
+    EventType.MIDDLE_FINGER: "Kullanıcı kediye orta parmak gösterdi",
+    EventType.OBJECT_SHOWN: "Kullanıcı kediye bir eşya gösterdi",
 }
 
 
@@ -91,7 +136,9 @@ class SahteBeyinAkisi:
             now=datetime.fromtimestamp(simdi).replace(microsecond=0),
             current_mood=self._ruh_hali,
             session=Session(user_present_minutes=round(dakika, 1), last_break_minutes_ago=round(dakika, 1)),
-            recent_events=[RecentEvent(event=o.event, ago_s=round(simdi - z, 1)) for z, o in self._son_olaylar],
+            recent_events=[
+                RecentEvent(event=o.event, ago_s=round(simdi - z, 1), label=o.label) for z, o in self._son_olaylar
+            ],
             memories=self._anilar[-EN_FAZLA_ANI:],
         )
 
@@ -102,9 +149,9 @@ class SahteBeyinAkisi:
             neden = "Sürpriz: test için eşleme dışı bir duygu"
         else:
             duygu = self._rnd.choice(OLAY_DUYGU[olay.event])
-            neden = NEDENLER[olay.event]
+            neden = NEDENLER[olay.event] + (f" ({olay.label})" if olay.label else "")
 
-        ani = ANI_NOTLARI[olay.event] if self._rnd.random() < 0.2 else None
+        ani = ANI_NOTLARI.get(olay.event) if self._rnd.random() < 0.2 else None
         if ani is not None and ani not in self._anilar:
             self._anilar.append(ani)
 

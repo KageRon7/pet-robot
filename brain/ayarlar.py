@@ -28,6 +28,11 @@ KLIP_UZGUN = "sad"
 KLIP_UYKU = "sleepy"
 KLIP_KORKU = "startled"
 KLIP_KOSE = None  # köşeye çekilme için özel klip yok; Reşat/Tuğra yapınca adı buraya yaz
+KLIP_GULUMSEME = "smile"
+KLIP_ILGI_ISTEME = "ilgi_isteme"  # özel klip (special): sadece adıyla oynar
+KLIP_TSUNDERE = "tsundere"  # özel klip: "aslında küs değilim ama..." barışma hali
+KLIP_IRKILME = "irkilerek_uyanma"  # özel klip: uykudan ırkılarak uyanma (dosya: ırkılerek_uyanma.json)
+KLIP_HAFIF_UYKU = "hafif_uyku"
 
 
 def _varsayilan_tepkiler() -> dict[str, Tepki]:
@@ -40,6 +45,46 @@ def _varsayilan_tepkiler() -> dict[str, Tepki]:
         "angry": Tepki("startled", 0.5, 5, KLIP_KORKU),  # geri çekilme
         "surprised": Tepki("curious", 0.6, 5, KLIP_MERAK),
         "user_left": Tepki("curious", 0.5, 6, KLIP_MERAK),  # üzülmez, merakla arkasından bakar
+        # --- Sözleşme 0.2 (8 Aralık) yeni olaylar ---
+        # El ve yüz (face_covered / face_uncovered saklambaç oyununda, aşağıda ayrı ayarlar var)
+        "hand_near": Tepki("curious", 0.6, 4, KLIP_MERAK_2),  # el yaklaştı: koklamaya uzanır
+        # Baş
+        "head_down_long": Tepki("playful", 0.4, 5, KLIP_ILGI_ISTEME),  # telefona daldı: ilgi ister
+        "answer_yes": Tepki("happy", 0.5, 3, KLIP_GULUMSEME),  # kafa "evet": onaylanmış gibi sevinir
+        "answer_no": Tepki("sad", 0.3, 3, KLIP_UZGUN),  # kafa "hayır": hafifçe boynunu büker
+        # Oda ışığı
+        "room_dark": Tepki("sleepy", 0.6, 10, KLIP_HAFIF_UYKU),  # oda karardı: uykusu gelir
+        "room_bright": Tepki("curious", 0.5, 4, KLIP_MERAK),  # oda aydınlandı (uyuyorsa ayrı tepki)
+        # İkinci kişi
+        "second_face_appeared": Tepki("curious", 0.7, 5, KLIP_MERAK_2),  # yabancı biri: çok meraklı
+        "second_face_gone": Tepki("idle", 0.3, 4, KLIP_MERAK),  # misafir gitti: arkasından bakar, rahatlar
+        # El işaretleri (middle_finger küsme, stop/shush sessizlik: aşağıda ayrı ayarlar var)
+        "hand_wave": Tepki("happy", 0.8, 5, KLIP_MUTLU),  # el salladı: mutlu
+        "thumbs_up": Tepki("happy", 0.7, 4, KLIP_GULUMSEME),  # başparmak: gururlanır
+        "middle_finger": Tepki("sad", 0.6, 30, KLIP_UZGUN),  # küsüp köşesine çekilir
+        "stop": Tepki("idle", 0.3, 4, None),  # "dur": olduğu yerde durur, bir süre kendi kendine bir şey yapmaz
+        "shush": Tepki("sleepy", 0.3, 6, KLIP_UYKU),  # "şşş": sessizleşir, kısılır
+        "salute": Tepki("playful", 0.7, 4, KLIP_TSUNDERE),  # asker selamı: havalı havalı karşılık
+        # Eşyalar (object_shown'da eşyaya göre özel tepki: eşya_tepkileri)
+        "object_appeared": Tepki("curious", 0.5, 4, KLIP_MERAK),  # masaya bir şey geldi
+        "object_gone": Tepki("idle", 0.2, 3, None),  # eşya gitti: umursamaz
+        "object_shown": Tepki("curious", 0.8, 5, KLIP_MERAK_2),  # "bak ne var": iyice eğilip bakar
+    }
+
+
+def _varsayilan_esya_tepkileri() -> dict[str, Tepki]:
+    # object_shown'da gösterilen eşyaya (label, contracts.ObjectLabel) göre tepki.
+    # Listede olmayan eşya ya da label gelmezse tepkiler["object_shown"] kullanılır.
+    return {
+        "sports ball": Tepki("playful", 0.9, 6, KLIP_OYUN),  # top: oyun!
+        "teddy bear": Tepki("playful", 0.8, 5, KLIP_OYUN),  # oyuncak ayı: arkadaş
+        "bear": Tepki("playful", 0.8, 5, KLIP_OYUN),  # tanıyıcı oyuncak ayıya bazen "bear" der
+        "game controller": Tepki("playful", 0.7, 5, KLIP_OYUN),  # oyun kolu: oyun oynayacağız
+        "scissors": Tepki("startled", 0.5, 4, KLIP_KORKU),  # makas: ürker
+        "umbrella": Tepki("startled", 0.4, 4, KLIP_KORKU),  # şemsiye (açılınca korkutucu)
+        "book": Tepki("sleepy", 0.4, 5, KLIP_UYKU),  # kitap: esnetir
+        "cup": Tepki("curious", 0.6, 4, KLIP_MERAK),
+        "bowl": Tepki("happy", 0.7, 5, KLIP_MUTLU),  # kâse: mama mı?
     }
 
 
@@ -71,6 +116,18 @@ def _varsayilan_ruh_etkisi() -> dict[str, float]:
         "sad": 0.0,  # kullanıcı üzgünken kedi onunla birlikte üzülmez
         "angry": -0.2,
         "yawn": -0.05,
+        # Sözleşme 0.2
+        "hand_wave": 0.4,
+        "thumbs_up": 0.4,
+        "salute": 0.2,
+        "answer_yes": 0.1,
+        "answer_no": -0.05,
+        "face_uncovered": 0.3,  # saklambaç eğlencelidir
+        "object_shown": 0.2,
+        "second_face_appeared": 0.05,
+        "middle_finger": -0.6,  # çok kırılır
+        "stop": -0.05,
+        "shush": -0.05,
     }
 
 
@@ -100,7 +157,15 @@ class Ayarlar:
     sessiz_taban_olasilik: float = 0.08  # bazen hiç tepki verme
     sessiz_alisma_katsayisi: float = 0.4  # alıştıkça sessiz kalma artar
     sessiz_en_fazla: float = 0.6
-    alisma_disi: frozenset[str] = frozenset({"user_arrived", "user_left", "sad"})
+    # Bunlara alışılmaz ve "bazen tepki verme" uygulanmaz: oyun ve küsme her seferinde çalışmalı.
+    alisma_disi: frozenset[str] = frozenset(
+        {"user_arrived", "user_left", "sad", "face_covered", "face_uncovered", "middle_finger"}
+    )
+
+    # Kediyi "ilgilenme" basamağına geçiren olaylar (bunlardan 10 sn sonra sıkılabilir).
+    ilgi_olaylari: frozenset[str] = frozenset(
+        {"smile", "looking_at_robot_long", "hand_wave", "thumbs_up", "salute", "face_uncovered", "object_shown"}
+    )
 
     # --- Üzüntü merdiveni ---
     uzuntu_asama_min_aralik_s: float = 20.0  # bu süre dolmadan aşama ilerlemez
@@ -109,8 +174,33 @@ class Ayarlar:
     # --- Köşeye çekilme (oyun teklifi de işe yaramazsa) ---
     kose_s: float = 600.0  # köşede kalma süresi (10 dk)
 
+    # --- Küsme (orta parmak): kedi köşesine çekilir ---
+    kusme_s: float = 180.0  # en fazla bu kadar küs kalır, sonra kendiliğinden çıkar
+    kusme_en_az_s: float = 15.0  # bu süre dolmadan hiçbir şeyle barışmaz
+    # Küsken sadece bunlar barıştırır (uzun bakış barıştırmaz: küs kedi bakışı umursamaz).
+    barisma_olaylari: frozenset[str] = frozenset({"smile", "hand_wave", "thumbs_up", "salute", "object_shown"})
+    barisma_tepkisi: Tepki = Tepki("playful", 0.6, 5, KLIP_TSUNDERE)  # "hıh, peki tamam"
+    kusme_bitis_tepkisi: Tepki = Tepki("curious", 0.3, 4, KLIP_MERAK_2)  # küslük kendiliğinden geçti
+
+    # --- Saklambaç (face_covered -> face_uncovered: "ce-ee") ---
+    saklambac_en_uzun_s: float = 15.0  # yüz bundan uzun kapalı kalırsa oyun sayılmaz
+    saklambac_tur_araligi_s: float = 30.0  # turlar arası en fazla; aşılırsa sayaç sıfırlanır
+    saklambac_cosku_turu: int = 3  # bu turdan sonra kedi coşar
+    saklambac_tur_artis: float = 0.1  # her turda şiddet bu kadar artar
+    saklambac_kapandi: Tepki = Tepki("curious", 0.6, 4, KLIP_MERAK_2)  # "nereye gitti?"
+    saklambac_ce: Tepki = Tepki("playful", 0.7, 4, KLIP_OYUN)  # "ce-ee!"
+    saklambac_cosku: Tepki = Tepki("happy", 0.9, 6, KLIP_MUTLU)  # birkaç tur sonra kahkaha
+    saklambac_uzun: Tepki = Tepki("curious", 0.4, 4, KLIP_MERAK)  # çok uzun saklandı / oyun dışı açılma
+
+    # --- Oda ışığı ---
+    karanlik_uyku_s: float = 60.0  # oda karanlıkken uyku bu kadar sürede gelir (normalde uyku_s)
+    karanlikta_uyanma: Tepki = Tepki("startled", 0.5, 5, KLIP_IRKILME)  # uyurken ışık açılırsa
+
     # --- Sinirli kullanıcı ---
     geri_cekilme_sessizlik_s: float = 60.0  # bu süre kendi kendine eylem yok
+    # --- "Dur" ve "şşş" işaretleri: bu süre kendi kendine eylem ve ilgi isteme yok ---
+    dur_sessizlik_s: float = 30.0
+    sus_sessizlik_s: float = 120.0
 
     # --- Yokluk süresine göre karşılama ---
     kisa_yokluk_s: float = 120.0
@@ -123,6 +213,7 @@ class Ayarlar:
 
     # --- Tepkiler ---
     tepkiler: dict[str, Tepki] = field(default_factory=_varsayilan_tepkiler)
+    esya_tepkileri: dict[str, Tepki] = field(default_factory=_varsayilan_esya_tepkileri)
     uzuntu: tuple[Tepki, Tepki, Tepki] = field(default_factory=_varsayilan_uzuntu)
     karsilama: dict[str, Tepki] = field(default_factory=_varsayilan_karsilama)
     kose_cikis_tepkisi: Tepki = Tepki("curious", 0.3, 4, KLIP_MERAK)  # köşeden çıkarken
@@ -156,6 +247,11 @@ class Ayarlar:
             uzuntu_sifirla_s=40.0,
             kose_s=60.0,
             geri_cekilme_sessizlik_s=15.0,
+            kusme_s=40.0,
+            kusme_en_az_s=5.0,
+            karanlik_uyku_s=15.0,
+            dur_sessizlik_s=10.0,
+            sus_sessizlik_s=30.0,
         )
 
 

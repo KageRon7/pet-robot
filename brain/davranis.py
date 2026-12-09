@@ -2,6 +2,9 @@
 
 Eski kural tablosu her çağrıda sıfırdan başlıyordu. Bu beyin durumu kendi içinde tutar:
   - merdiven basamağı: dinlenme -> ilgilenme -> sıkılma -> uyku (ve üzüntüde köşeye çekilme)
+  - küsme (orta parmak): köşeye çekilir, sadece barışma işaretleriyle ya da süre dolunca çıkar
+  - saklambaç: yüz kapanınca "nereye gitti?", açılınca "ce-ee!"; turlar arttıkça coşar
+  - oda ışığı: karanlıkta uyku çabuk gelir, uyurken ışık açılırsa ırkılarak uyanır
   - ruh hali (keyifli / üzgün), zamanla sönen
   - alışma (aynı olay tekrarlanınca tepki azalır)
   - üzüntü merdiveni, yokluk süresi, kendiliğinden davranış sayaçları
@@ -34,7 +37,11 @@ DINLENME = "dinlenme"
 ILGILENME = "ilgilenme"
 SIKILMA = "sikilma"
 UYKU = "uyku"
-KOSE = "kose"  # üzüntü merdiveninin sonu: kedi köşesine çekilir
+KOSE = "kose"  # üzüntü merdiveninin sonu ya da küsme: kedi köşesine çekilir
+
+# Köşeye neden çekildi? (çıkış kuralları farklı)
+UZUNTU = "uzuntu"
+KUSME = "kusme"
 
 SAAT_GERI_TOLERANSI_S = 5.0  # saat bu kadardan fazla geri giderse durum sıfırlanır
 
@@ -57,6 +64,13 @@ class BeyinDurumu:
     uzuntu_son: float | None = None
     sessizlik_bitis: float = 0.0  # bu zamana kadar kendiliğinden eylem yok
     kose_bitis: float = 0.0  # köşeden çıkış zamanı
+    kose_sebebi: str = UZUNTU  # UZUNTU ya da KUSME
+    kose_baslangic: float = 0.0
+    saklambac_kapali: float | None = None  # yüzün kapandığı an (oyun sürüyorsa)
+    saklambac_tur: int = 0  # art arda kaç "ce-ee" oldu
+    saklambac_son: float | None = None  # son "ce-ee" anı
+    oda_karanlik: bool = False
+    oda_zamani: float = 0.0  # oda_karanlik'i belirleyen olayın zamanı (eski olay ezmesin)
     sonraki_ilgi: float | None = None
     sonraki_kendi: float | None = None
     son_olay_karari: Decision | None = None
@@ -123,12 +137,49 @@ def _uzuntu_tepkisi(d: BeyinDurumu, mt: float, ay: Ayarlar) -> tuple[Tepki, str]
     return ay.uzuntu[d.uzuntu_asama], sebepler[d.uzuntu_asama]
 
 
+def _saklambac_tepkisi(d: BeyinDurumu, ad: str, mt: float, ay: Ayarlar) -> tuple[Tepki, str]:
+    # Saklambaç: yüz kapanınca merak, kısa süre sonra açılınca "ce-ee". Art arda turlarda coşku artar.
+    if ad == "face_covered":
+        d.saklambac_kapali = mt
+        return ay.saklambac_kapandi, "Yüzünü kapattı: nereye gitti?"
+    kapali, d.saklambac_kapali = d.saklambac_kapali, None
+    if kapali is None or mt - kapali > ay.saklambac_en_uzun_s:
+        d.saklambac_tur = 0
+        return ay.saklambac_uzun, "Yüzünü açtı (oyun değil): merakla baktı"
+    if d.saklambac_son is not None and mt - d.saklambac_son <= ay.saklambac_tur_araligi_s:
+        d.saklambac_tur += 1
+    else:
+        d.saklambac_tur = 1
+    d.saklambac_son = mt
+    tur = d.saklambac_tur
+    temel = ay.saklambac_cosku if tur >= ay.saklambac_cosku_turu else ay.saklambac_ce
+    tepki = temel._replace(siddet=min(1.0, temel.siddet + ay.saklambac_tur_artis * (tur - 1)))
+    return tepki, f"Saklambaç {tur}. tur: ce-ee!"
+
+
 def _tepki_sec(
-    d: BeyinDurumu, ad: str, mt: float, yokluk_s: float | None, ay: Ayarlar, koseden: bool = False
+    d: BeyinDurumu,
+    ad: str,
+    mt: float,
+    yokluk_s: float | None,
+    ay: Ayarlar,
+    koseden: bool = False,
+    onceki_basamak: str = DINLENME,
+    label: str | None = None,
 ) -> tuple[Tepki, str] | None:
     # Olay adına göre ilk tepkiyi seçer; tepki verilmeyecekse None.
+    if koseden and d.kose_sebebi == KUSME and ad in ay.barisma_olaylari:
+        return ay.barisma_tepkisi, f"Küstü ama {ad} ile barıştı"
     if koseden and ad == "looking_at_robot_long":
         return ay.uzuntu[0], "Köşesindeydi, kullanıcı ona baktı: yeniden meraklandı"
+    if ad in ("face_covered", "face_uncovered"):
+        return _saklambac_tepkisi(d, ad, mt, ay)
+    if ad == "middle_finger":
+        return ay.tepkiler["middle_finger"], "Orta parmak: küsüp köşesine çekildi"
+    if ad == "room_bright" and onceki_basamak == UYKU:
+        return ay.karanlikta_uyanma, "Uyurken oda aydınlandı: ırkılarak uyandı"
+    if ad == "object_shown" and label in ay.esya_tepkileri:
+        return ay.esya_tepkileri[label], f"Kullanıcı {label} gösterdi"
     if ad == "user_left":
         return ay.tepkiler["user_left"], "Kullanıcı kalktı: merakla arkasından bakıyor"
     if ad == "sad":
@@ -144,11 +195,21 @@ def _tepki_sec(
     tepki = ay.tepkiler.get(ad)
     if tepki is None:
         return None
-    return tepki, f"Olay: {ad}"
+    return tepki, f"Olay: {ad}" + (f" ({label})" if label else "")
+
+
+def _koseden_cikabilir(d: BeyinDurumu, ad: str, mt: float, ay: Ayarlar) -> bool:
+    # Köşedeki kediyi bu olay çıkarır mı? Gelme ve gitme her zaman çıkarır.
+    if ad in ("user_left", "user_arrived"):
+        return True
+    if d.kose_sebebi == KUSME:
+        # Küs kedi hemen barışmaz; sonra da sadece barışma işaretleriyle çıkar.
+        return ad in ay.barisma_olaylari and mt - d.kose_baslangic >= ay.kusme_en_az_s
+    return ad in ("looking_at_robot_long", "smile")
 
 
 def _olay_isle(
-    d: BeyinDurumu, ad: str, mt: float, taze: bool, rng: random.Random, ay: Ayarlar
+    d: BeyinDurumu, ad: str, mt: float, taze: bool, rng: random.Random, ay: Ayarlar, label: str | None = None
 ) -> Decision | None:
     # Tek bir yeni olayı işler: varlık, ruh hali, alışma güncellenir; tepki varsa Decision döner.
     yokluk_s = None
@@ -168,12 +229,18 @@ def _olay_isle(
             d.ayrilma_zamani = None
             d.sonraki_ilgi = mt + _aralik(rng, ay.ilgi_isteme_aralik_s)
 
+    # Oda ışığı da eski olaylardan öğrenilir; daha eski olay daha yeni bilgiyi ezmez.
+    if ad in ("room_dark", "room_bright") and mt >= d.oda_zamani:
+        d.oda_zamani = mt
+        d.oda_karanlik = ad == "room_dark"
+
     if not taze:
         return None  # eski olay: tepki yok
 
     koseden = d.basamak == KOSE
-    if koseden and ad not in ("looking_at_robot_long", "smile", "user_left", "user_arrived"):
-        return None  # köşedeyken sadece bakış, gülümseme, gelme ve gitme onu çıkarır
+    if koseden and not _koseden_cikabilir(d, ad, mt, ay):
+        return None  # köşedeyken diğer olaylar yok sayılır
+    onceki_basamak = d.basamak
 
     d.son_yeni_olay = max(d.son_yeni_olay, mt)
     zorunlu = d.basamak == UYKU or koseden  # uyuyan ya da köşedeki kedi mutlaka tepki verir
@@ -192,25 +259,36 @@ def _olay_isle(
     d.sonraki_kendi = mt + _aralik(rng, ay.kendi_eylem_aralik_s)  # tepkiden hemen sonra kendi eylemi olmasın
     d.ruh_hali = _sinirla(d.ruh_hali + ay.ruh_etkisi.get(ad, 0.0), -1.0, 1.0)
 
-    if ad in ("smile", "looking_at_robot_long"):
+    if ad in ay.ilgi_olaylari:
         d.basamak = ILGILENME
         if d.kullanici_var:
             d.sonraki_ilgi = mt + _aralik(rng, ay.ilgi_isteme_aralik_s)
-    elif ad == "angry":
-        d.sessizlik_bitis = mt + ay.geri_cekilme_sessizlik_s
+    sessizlik = {"angry": ay.geri_cekilme_sessizlik_s, "stop": ay.dur_sessizlik_s, "shush": ay.sus_sessizlik_s}
+    if ad in sessizlik:
+        d.sessizlik_bitis = max(d.sessizlik_bitis, mt + sessizlik[ad])
 
-    secim = _tepki_sec(d, ad, mt, yokluk_s, ay, koseden)
+    secim = _tepki_sec(d, ad, mt, yokluk_s, ay, koseden, onceki_basamak, label)
     if secim is None:
         return None
     tepki, sebep = secim
     if ad == "sad" and d.uzuntu_asama == 2:
         d.basamak = KOSE
+        d.kose_sebebi = UZUNTU
+        d.kose_baslangic = mt
         d.kose_bitis = mt + ay.kose_s
+    elif ad == "middle_finger":
+        d.basamak = KOSE
+        d.kose_sebebi = KUSME
+        d.kose_baslangic = mt
+        d.kose_bitis = mt + ay.kusme_s
+        d.saklambac_kapali = None  # küsünce oyun biter
+        d.saklambac_tur = 0
 
     carpan = 1.0
     if ad not in ay.alisma_disi:
-        h = d.alisma.get(ad, 0.0)
-        d.alisma[ad] = min(1.0, h + ay.alisma_artis)
+        alisma_adi = f"{ad}:{label}" if label else ad  # yeni bir eşya yeniden ilgi çeker
+        h = d.alisma.get(alisma_adi, 0.0)
+        d.alisma[alisma_adi] = min(1.0, h + ay.alisma_artis)
         carpan = max(ay.alisma_taban, 1.0 - h)
         p_sessiz = min(ay.sessiz_en_fazla, ay.sessiz_taban_olasilik + ay.sessiz_alisma_katsayisi * h)
         if not zorunlu and rng.random() < p_sessiz:
@@ -233,9 +311,11 @@ def _zamana_bagli(d: BeyinDurumu, t: float, rng: random.Random, ay: Ayarlar) -> 
         return None  # köşedeyken sıkılma, uyku, ilgi isteme ve kendi eylemi yok
     gecen = t - d.son_yeni_olay
 
-    if d.basamak in (DINLENME, ILGILENME, SIKILMA) and gecen >= ay.uyku_s:
+    uyku_esigi = ay.karanlik_uyku_s if d.oda_karanlik else ay.uyku_s
+    if d.basamak in (DINLENME, ILGILENME, SIKILMA) and gecen >= uyku_esigi:
         d.basamak = UYKU
-        return _karar_yap(ay.uyku_tepkisi, ay.uyku_tepkisi.siddet, "Uzun süredir bir şey olmadı: uyku")
+        sebep = "Oda karanlık: uyku" if d.oda_karanlik else "Uzun süredir bir şey olmadı: uyku"
+        return _karar_yap(ay.uyku_tepkisi, ay.uyku_tepkisi.siddet, sebep)
 
     sikilabilir = d.basamak == ILGILENME or (
         d.basamak == DINLENME and not ay.sikilma_sadece_ilgiden_sonra
@@ -295,6 +375,7 @@ def adim(d: BeyinDurumu, b1: BrainContext, rng: random.Random, ay: Ayarlar, tik:
 
     # Köşede 10 dk dolduysa kedi çıkar (tik gelmese de ilk çağrıda fark edilir).
     koseden_cikti = d.basamak == KOSE and t >= d.kose_bitis
+    kusten_cikti = koseden_cikti and d.kose_sebebi == KUSME
     if koseden_cikti:
         d.basamak = DINLENME
         d.son_yeni_olay = t
@@ -305,29 +386,34 @@ def adim(d: BeyinDurumu, b1: BrainContext, rng: random.Random, ay: Ayarlar, tik:
             d.sonraki_ilgi = t + _aralik(rng, ay.ilgi_isteme_aralik_s)  # köşeden çıkar çıkmaz ilgi istemesin
 
     # Yeni olayları bul: B1 son 5 dk'yı taşır, aynı olayı tekrar saymamak için mutlak zamana bak.
-    yeniler: list[tuple[float, str, float]] = []
+    # Eşya olaylarında eşya adı (label) da anahtara girer: aynı anda gelen bardak ve kitap iki ayrı olaydır.
+    yeniler: list[tuple[float, str, float, str | None]] = []
     for olay in b1.recent_events:
         if olay.ago_s > ay.gorulen_saklama_s:
             continue  # sözleşmeye göre B1 son 5 dk'yı taşır; daha eskisi sızıntıdır, yok say
         ad = olay.event.value
+        label = olay.label.value if olay.label is not None else None
+        anahtar = f"{ad}:{label}" if label else ad
         mt = t - olay.ago_s
-        if any(a == ad and abs(mt - z) <= ay.olay_tekrar_toleransi_s for a, z in d.gorulen):
+        if any(a == anahtar and abs(mt - z) <= ay.olay_tekrar_toleransi_s for a, z in d.gorulen):
             continue
-        d.gorulen.append((ad, mt))
-        yeniler.append((mt, ad, olay.ago_s))
+        d.gorulen.append((anahtar, mt))
+        yeniler.append((mt, ad, olay.ago_s, label))
     d.gorulen = [(a, z) for a, z in d.gorulen if t - z <= ay.gorulen_saklama_s]
-    yeniler.sort()
+    yeniler.sort(key=lambda y: y[0])
 
     karar = None
     taze_var = False
-    for mt, ad, ago_s in yeniler:
+    for mt, ad, ago_s, label in yeniler:
         taze = ago_s <= ay.taze_olay_s
         taze_var = taze_var or taze
-        k = _olay_isle(d, ad, mt, taze, rng, ay)
+        k = _olay_isle(d, ad, mt, taze, rng, ay, label)
         if k is not None:
             karar = k  # aynı anda birden çok olay gelirse en yenisi kazanır
     if taze_var:
         return karar  # yeni olay varsa zamana bağlı davranışlar bu çağrıda beklesin
+    if kusten_cikti:
+        return _karar_yap(ay.kusme_bitis_tepkisi, ay.kusme_bitis_tepkisi.siddet, "Küslüğü geçti: köşeden çıktı")
     if koseden_cikti:
         return _karar_yap(ay.kose_cikis_tepkisi, ay.kose_cikis_tepkisi.siddet, "Köşeden çıktı: yeniden meraklı")
 
