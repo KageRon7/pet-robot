@@ -66,8 +66,9 @@ def boruyu_oku(kuyruk: asyncio.Queue, dongu: asyncio.AbstractEventLoop, bitti: t
         if takipci is not None:
             iz = yuz_takibi_cevir(satir)
             if iz is not None:
-                dongu.call_soon_threadsafe(
-                    takipci.yuz_geldi, iz.x, iz.y, iz.present, iz.looking_at_robot, time.monotonic()
+                                dongu.call_soon_threadsafe(
+                    takipci.yuz_geldi, iz.x, iz.y, iz.present, iz.looking_at_robot, time.monotonic(),
+                    iz.head_yaw, iz.head_pitch,  # sözleşme 0.2: baş yönü (eski gözde None gelir)
                 )
     print("[CANLI] kamera kapandı, router durduruluyor")
     bitti.set()
