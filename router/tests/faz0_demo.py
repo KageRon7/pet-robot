@@ -13,6 +13,11 @@ REFLEKS_TABLOSU = {
     "user_arrived": ("idle", 0.0),
     "smile": ("smile", 1.5),
 }
+# SUSTURAN OLAYLAR: "şşş" ve "dur" el işaretleri. Kedi beyne sormadan anında idle'a döner
+# ve SUSMA_S boyunca kendiliğinden bir şey yapmaz (tik kararları oynatılmaz; olaylara yine tepki verir).
+SUSTURAN_OLAYLAR = {"shush", "stop"}
+SUSMA_S = 30.0
+_sus_bitis = 0.0  # susmanın bittiği an (time.monotonic() cinsinden); 0 = susmuyor
 
 TIK_ARALIGI_S = 1.0  # davranış beyni ~1 sn'de bir tik bekliyor
 AYNI_KARAR_S = 3.0  # aynı karar bu süre içinde ikinci kez gelirse tekrar oynatılmaz
@@ -63,23 +68,36 @@ async def sor_ve_oyna(baglam_nesnesi) -> None:
 
 async def tik_dongusu(baglam: BaglamTutucu, aralik_s: float = TIK_ARALIGI_S) -> None:
     # ~1 sn'de bir davranış beynine sorar: sıkılma, uyku, ilgi isteme, kendiliğinden eylemler buradan gelir.
+    # Kedi susturulduysa (şşş / dur) tik kararları oynatılmaz.
     while True:
         await asyncio.sleep(aralik_s)
         try:
             karar = await tik_sor(baglam.olustur(time.time()))
-            if karar is not None:
+            if karar is not None and time.monotonic() >= _sus_bitis:
                 await karari_oyna(karar, "tik")
         except Exception as hata:
             # Tik bozulsa da router durmasın.
             print(f"[ROUTER] tik HATA: {hata!r}")
 
 
+
+
 async def mesaji_isle(mesaj, baglam: BaglamTutucu) -> None:
+    # Gözden gelen bir olayı işler: önce susturma, sonra refleks, sonra beyne soru.
+    global _sus_bitis  # fonksiyon içinden modüldeki değişkeni değiştireceğimiz için gerekli
     if mesaj.kanal == "A2":
         olay = mesaj.veri.event
         ad = ad_al(olay)
+        label = getattr(mesaj.veri, "label", None)  # eşya adı; eşya olayı değilse None
         simdi = time.time()
-        baglam.olay_ekle(olay, simdi)
+        baglam.olay_ekle(olay, simdi, label)  # beyin bir sonraki B1'de bu olayı (ve eşyayı) görür
+
+        # 0) SUSTURMA: "şşş" ya da "dur" -> anında idle, beyne SORMA, bir süre kendiliğinden eylem yok
+        if ad in SUSTURAN_OLAYLAR:
+            _sus_bitis = time.monotonic() + SUSMA_S
+            print(f"[ROUTER] sus       <- {ad} ({SUSMA_S:.0f} sn kendiliğinden eylem yok)")
+            await animasyon_oynat("idle", kaynak="refleks")
+            return
 
         # 1) REFLEKS: beklemeden oynar
         if ad in REFLEKS_TABLOSU:
@@ -88,8 +106,10 @@ async def mesaji_isle(mesaj, baglam: BaglamTutucu) -> None:
             await animasyon_oynat(animasyon, kaynak="refleks", sure_s=sure)
 
         # 2) BEYİN: refleksten sonra aynı olay için soru gider, router beklemez
-        print(f"[ROUTER] beyne soruluyor <- {ad}")
+        print(f"[ROUTER] beyne soruluyor <- {ad}{f' ({label})' if label else ''}")
         arka_planda(sor_ve_oyna(baglam.olustur(simdi)))
+
+
 
 
 async def router(kuyruk: asyncio.Queue, baglam: BaglamTutucu | None = None) -> None:

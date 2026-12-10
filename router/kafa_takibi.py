@@ -30,7 +30,11 @@ KAYIP_S = 2.0  # yüz bu kadar sn yoksa kafa ortaya döner
 SIKILMA_S = 15.0  # ilgilenme bu kadar sn yoksa kafa ortaya döner
 ORTALA_MS = 800  # ortaya dönüş süresi
 ORTALA_BEKLE_S = 0.9  # ortalandıktan sonra idle klibine dönmeden önce bekleme
-
+# Baş yönü (sözleşme 0.2, A1 head_yaw / head_pitch): kullanıcı başını çevirince kedi de o yöne bakar.
+BAS_ETKISI = 0.5  # kullanıcının baş açısının ne kadarı kediye eklenir (0 = kapalı)
+BAS_MAX_DERECE = 20.0  # baş yönünden gelen ek açı en fazla bu kadar
+BAS_OLU_BOLGE = 8.0  # kullanıcının başı bundan az dönükse yok say (derece)
+YON_BAS = -1.0  # kullanıcının sağı = robotun solu; robotta ters çıkarsa 1.0 yap
 
 def ilgilenme_varsayilan(bakiyor: bool) -> bool:
     """GEÇİCİ İlgilenme kuralı: kullanıcı robota bakıyorsa kedi ilgileniyor."""
@@ -73,13 +77,27 @@ class KafaTakipci:
         deger = (abs(fark) - OLU_BOLGE) / (0.5 - OLU_BOLGE)
         return min(1.0, deger) * (1.0 if fark > 0 else -1.0)
 
-    def hedef_acilar(self, x: float, y: float) -> tuple[float, float]:
-        """Yüzün görüntüdeki konumundan (0-1, sol üst 0,0) kafanın hedef açısını (pan, tilt) hesaplar."""
-        pan = YON_PAN * self._olu_bolge(x - 0.5) * PAN_MAX_DERECE
-        tilt = YON_TILT * self._olu_bolge(0.5 - y) * TILT_MAX_DERECE
+    
+    @staticmethod
+    def _bas_eki(aci: float | None) -> float:
+        """Kullanıcının baş açısını (derece) kedinin ek açısına çevirir; küçük dönüşlerde ya da bilgi yoksa 0."""
+        if aci is None or abs(aci) < BAS_OLU_BOLGE:
+            return 0.0
+        ek = aci * BAS_ETKISI
+        return max(-BAS_MAX_DERECE, min(BAS_MAX_DERECE, ek))
+
+    def hedef_acilar(self, x: float, y: float, bas_yaw=None, bas_pitch=None) -> tuple[float, float]:
+        """Yüzün konumundan (0-1, sol üst 0,0) ve kullanıcının baş yönünden kafanın hedef açısını (pan, tilt) hesaplar.
+
+        bas_yaw / bas_pitch eski gözde gelmez (None); o zaman sadece yüzün konumuna bakılır.
+        """
+        pan = YON_PAN * self._olu_bolge(x - 0.5) * PAN_MAX_DERECE + YON_BAS * self._bas_eki(bas_yaw)
+        tilt = YON_TILT * self._olu_bolge(0.5 - y) * TILT_MAX_DERECE + self._bas_eki(bas_pitch)
+        pan = max(-90.0, min(90.0, pan))  # head_pan sözleşme aralığı
+        tilt = max(-10.0, min(45.0, tilt))  # head_tilt sözleşme aralığı
         return pan, tilt
 
-    def yuz_geldi(self, x, y, present: bool, bakiyor: bool, simdi: float) -> None:
+    def yuz_geldi(self, x, y, present: bool, bakiyor: bool, simdi: float, bas_yaw=None, bas_pitch=None) -> None:
         """Her A1 mesajında çağrılır (simdi = time.monotonic() cinsinden saniye)."""
         if self.klip_oynuyor(simdi):
             self._takip_sifirla()  # klip oynarken takip durur
@@ -103,7 +121,7 @@ class KafaTakipci:
             self._ortala(simdi)
             return
         if ilgi:
-            self._takip_et(x, y, simdi)
+            self._takip_et(x, y, simdi, bas_yaw, bas_pitch)
 
     def _bitti_mi(self, simdi: float) -> bool:
         kayip = self._kayip_basi is not None and simdi - self._kayip_basi >= KAYIP_S
@@ -119,8 +137,9 @@ class KafaTakipci:
         self._kayip_basi = None
         self._idle_zamani = simdi + ORTALA_BEKLE_S
 
-    def _takip_et(self, x: float, y: float, simdi: float) -> None:
-        hedef_pan, hedef_tilt = self.hedef_acilar(x, y)
+    def _takip_et(self, x: float, y: float, simdi: float, bas_yaw=None, bas_pitch=None) -> None:
+        hedef_pan, hedef_tilt = self.hedef_acilar(x, y, bas_yaw, bas_pitch)
+        
         if not self._takipte:
             self._takipte = True
             self._pan, self._tilt = hedef_pan, hedef_tilt
