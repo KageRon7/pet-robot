@@ -27,12 +27,19 @@ KLIP_OYUN = "playful"
 KLIP_UZGUN = "sad"
 KLIP_UYKU = "sleepy"
 KLIP_KORKU = "startled"
-KLIP_KOSE = None  # köşeye çekilme için özel klip yok; Reşat/Tuğra yapınca adı buraya yaz
+KLIP_KOSE = "koseye_cekilme"  # Tuğra, 9 Ara: kulaklar aşağı, köşeye çekilme
 KLIP_GULUMSEME = "smile"
 KLIP_ILGI_ISTEME = "ilgi_isteme"  # özel klip (special): sadece adıyla oynar
 KLIP_TSUNDERE = "tsundere"  # özel klip: "aslında küs değilim ama..." barışma hali
 KLIP_IRKILME = "irkilerek_uyanma"  # özel klip: uykudan ırkılarak uyanma (dosya: ırkılerek_uyanma.json)
 KLIP_HAFIF_UYKU = "hafif_uyku"
+# Tuğra'nın 7 yeni klibi (9 Ara, hepsi özel klip: sadece adıyla oynar). KLIP_KOSE de onlardan.
+KLIP_EL_SALLAMA_SELAM = "el_sallamaya_karsilik_selam"  # dosya: el_sallamaya_karşilik_selam.json
+KLIP_ASKER_SELAMI = "asker_selamina_karsilik_selam"
+KLIP_OYUN_KOLU = "oyun_koluna_heyecanla_bakma"
+KLIP_CE_EE = "saklambacta_ce_ee"
+KLIP_SUSMA = "sss_e_kulak_indirip_susma"
+KLIP_KUSUP_ARKASINI_DONME = "orta_parmaga_kusup_arkasini_donme"
 
 
 def _varsayilan_tepkiler() -> dict[str, Tepki]:
@@ -42,7 +49,7 @@ def _varsayilan_tepkiler() -> dict[str, Tepki]:
         "looking_at_robot_long": Tepki("playful", 0.6, 5, KLIP_OYUN),
         "yawn": Tepki("sleepy", 0.6, 8, KLIP_UYKU),  # esneme klibi yok: uykulu klibi
         "drowsy": Tepki("sleepy", 0.5, 10, KLIP_UYKU),
-        "angry": Tepki("startled", 0.5, 5, KLIP_KORKU),  # geri çekilme
+        "angry": Tepki("idle", 0.3, 10, KLIP_KOSE),  # sessizce geri çekilir, kulaklar aşağı (ürkmez)
         "surprised": Tepki("curious", 0.6, 5, KLIP_MERAK),
         "user_left": Tepki("curious", 0.5, 6, KLIP_MERAK),  # üzülmez, merakla arkasından bakar
         # --- Sözleşme 0.2 (8 Aralık) yeni olaylar ---
@@ -59,12 +66,12 @@ def _varsayilan_tepkiler() -> dict[str, Tepki]:
         "second_face_appeared": Tepki("curious", 0.7, 5, KLIP_MERAK_2),  # yabancı biri: çok meraklı
         "second_face_gone": Tepki("idle", 0.3, 4, KLIP_MERAK),  # misafir gitti: arkasından bakar, rahatlar
         # El işaretleri (middle_finger küsme, stop/shush sessizlik: aşağıda ayrı ayarlar var)
-        "hand_wave": Tepki("happy", 0.8, 5, KLIP_MUTLU),  # el salladı: mutlu
+        "hand_wave": Tepki("happy", 0.8, 5, KLIP_EL_SALLAMA_SELAM),  # el salladı: mutlu, selamla karşılık
         "thumbs_up": Tepki("happy", 0.7, 4, KLIP_GULUMSEME),  # başparmak: gururlanır
-        "middle_finger": Tepki("sad", 0.6, 30, KLIP_UZGUN),  # küsüp köşesine çekilir
+        "middle_finger": Tepki("sad", 0.6, 30, KLIP_KUSUP_ARKASINI_DONME),  # küsüp arkasını döner, köşeye çekilir
         "stop": Tepki("idle", 0.3, 4, None),  # "dur": olduğu yerde durur, bir süre kendi kendine bir şey yapmaz
-        "shush": Tepki("sleepy", 0.3, 6, KLIP_UYKU),  # "şşş": sessizleşir, kısılır
-        "salute": Tepki("playful", 0.7, 4, KLIP_TSUNDERE),  # asker selamı: havalı havalı karşılık
+        "shush": Tepki("sleepy", 0.3, 6, KLIP_SUSMA),  # "şşş": kulaklarını indirip susar
+        "salute": Tepki("playful", 0.7, 4, KLIP_ASKER_SELAMI),  # asker selamı: selamla karşılık
         # Eşyalar (object_shown'da eşyaya göre özel tepki: eşya_tepkileri)
         "object_appeared": Tepki("curious", 0.5, 4, KLIP_MERAK),  # masaya bir şey geldi
         "object_gone": Tepki("idle", 0.2, 3, None),  # eşya gitti: umursamaz
@@ -79,7 +86,7 @@ def _varsayilan_esya_tepkileri() -> dict[str, Tepki]:
         "sports ball": Tepki("playful", 0.9, 6, KLIP_OYUN),  # top: oyun!
         "teddy bear": Tepki("playful", 0.8, 5, KLIP_OYUN),  # oyuncak ayı: arkadaş
         "bear": Tepki("playful", 0.8, 5, KLIP_OYUN),  # tanıyıcı oyuncak ayıya bazen "bear" der
-        "game controller": Tepki("playful", 0.7, 5, KLIP_OYUN),  # oyun kolu: oyun oynayacağız
+        "game controller": Tepki("playful", 0.7, 5, KLIP_OYUN_KOLU),  # oyun kolu: heyecanla bakar
         "scissors": Tepki("startled", 0.5, 4, KLIP_KORKU),  # makas: ürker
         "umbrella": Tepki("startled", 0.4, 4, KLIP_KORKU),  # şemsiye (açılınca korkutucu)
         "book": Tepki("sleepy", 0.4, 5, KLIP_UYKU),  # kitap: esnetir
@@ -188,8 +195,8 @@ class Ayarlar:
     saklambac_cosku_turu: int = 3  # bu turdan sonra kedi coşar
     saklambac_tur_artis: float = 0.1  # her turda şiddet bu kadar artar
     saklambac_kapandi: Tepki = Tepki("curious", 0.6, 4, KLIP_MERAK_2)  # "nereye gitti?"
-    saklambac_ce: Tepki = Tepki("playful", 0.7, 4, KLIP_OYUN)  # "ce-ee!"
-    saklambac_cosku: Tepki = Tepki("happy", 0.9, 6, KLIP_MUTLU)  # birkaç tur sonra kahkaha
+    saklambac_ce: Tepki = Tepki("playful", 0.7, 4, KLIP_CE_EE)  # "ce-ee!"
+    saklambac_cosku: Tepki = Tepki("happy", 0.9, 6, KLIP_CE_EE)  # birkaç tur sonra: aynı klip, daha coşkulu
     saklambac_uzun: Tepki = Tepki("curious", 0.4, 4, KLIP_MERAK)  # çok uzun saklandı / oyun dışı açılma
 
     # --- Oda ışığı ---
