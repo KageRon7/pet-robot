@@ -2,6 +2,7 @@
   "format": "C3-taslak",
   "name": "orta parmaga kusup arkasini donme",
   "emotion": "sad",
+  "kind": "special",
   "loop": false,
   "duration_ms": 9800,
   "keys": [

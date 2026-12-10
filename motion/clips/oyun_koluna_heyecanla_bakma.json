@@ -2,6 +2,7 @@
   "format": "C3-taslak",
   "name": "oyun koluna heyecanla bakma ",
   "emotion": "idle",
+  "kind": "special",
   "loop": false,
   "duration_ms": 9400,
   "keys": [
