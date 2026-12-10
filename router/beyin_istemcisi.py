@@ -24,28 +24,37 @@ BEYIN_ZAMAN_ASIMI_S = 5.0
 class BaglamTutucu:
     """Gelen olayları hatırlar ve her olay için B1 bağlamını kurar."""
 
+    # Boş bir hafızayla başlar.
     def __init__(self) -> None:
-        self._son_olaylar: list[tuple[float, object]] = []  # (zaman, olay)
+        # Her kayıt: (zaman, olay, eşya adı). Eşya adı sadece object_* olaylarında dolu, yoksa None.
+        self._son_olaylar: list[tuple[float, object, object]] = []
         self._masaya_gelis: float | None = None
 
-    def olay_ekle(self, olay, simdi: float) -> None:
+    # Yeni bir olayı hatırlar. label = eşya adı (örn. "cup"); eşya olayı değilse None kalır.
+    def olay_ekle(self, olay, simdi: float, label=None) -> None:
         ad = str(getattr(olay, "value", olay))
         if ad == "user_arrived":
             self._masaya_gelis = simdi
         elif ad == "user_left":
             self._masaya_gelis = None
-        self._son_olaylar.append((simdi, olay))
-        self._son_olaylar = [(z, o) for z, o in self._son_olaylar if simdi - z <= SON_OLAY_PENCERESI_S]
+        self._son_olaylar.append((simdi, olay, label))
+        # 5 dakikadan eski olayları unut (k[0] = kaydın zamanı)
+        self._son_olaylar = [k for k in self._son_olaylar if simdi - k[0] <= SON_OLAY_PENCERESI_S]
 
+    # Beyne gidecek B1 bağlamını kurar; eşya adı da olayla birlikte gider.
     def olustur(self, simdi: float) -> BrainContext:
         dakika = 0.0 if self._masaya_gelis is None else (simdi - self._masaya_gelis) / 60
         return BrainContext(
             now=datetime.fromtimestamp(simdi).replace(microsecond=0),
             current_mood=Mood(emotion=Emotion.IDLE, intensity=0.3),  # ileride gerçek ruh hali
             session=Session(user_present_minutes=round(dakika, 1), last_break_minutes_ago=round(dakika, 1)),
-            recent_events=[RecentEvent(event=o, ago_s=round(simdi - z, 1)) for z, o in self._son_olaylar],
+            recent_events=[
+                RecentEvent(event=o, ago_s=round(simdi - z, 1), label=l) for z, o, l in self._son_olaylar
+            ],
             memories=[],  # ileride RAG / hafıza buraya gelecek
         )
+
+
 
 
 _claude_beyin = None  # Claude beyni bir kez kurulur, sonra hep aynısı kullanılır
@@ -81,14 +90,14 @@ def _claude_beynini_al():
 
 # Bağlamı seçili beyne gönderir ve kararı döner.
 async def _beyne_gonder(baglam: BrainContext):
-    from brain.kurallar import decide
+    from brain.kurallar import karar_ver
 
     print(f"[BEYİN-SORU] gönderildi ({len(baglam.recent_events)} son olay)")
     claude = _claude_beynini_al()
     if claude is not None:
         return await claude.karar_ver(baglam)
     # decide senkron bir fonksiyon; ayrı thread'de çalıştırıyoruz ki router donmasın.
-    return await asyncio.to_thread(decide, baglam)
+    return await asyncio.to_thread(karar_ver, baglam)
 
 
 async def beyne_sor(baglam: BrainContext):
@@ -100,3 +109,31 @@ async def beyne_sor(baglam: BrainContext):
     except Exception as hata:
         print(f"[BEYİN-SORU] HATA: {hata!r}, refleksle devam")
     return None
+async def tik_sor(baglam: BrainContext):
+    """Davranış beynine tik gönderir (~1 sn'de bir). None = yapacak bir şey yok. Asla hata fırlatmaz.
+
+    Claude beyni seçili olsa da tik doğrudan davranış beynine gider (sıkılma, uyku, ilgi isteme).
+    """
+    try:
+        from brain.kurallar import tik
+
+        return await asyncio.wait_for(asyncio.to_thread(tik, baglam), timeout=BEYIN_ZAMAN_ASIMI_S)
+    except asyncio.TimeoutError:
+        print("[BEYİN-TİK] cevap gelmedi (zaman aşımı)")
+    except Exception as hata:
+        print(f"[BEYİN-TİK] HATA: {hata!r}")
+    return None
+
+
+def beyin_basamagi() -> str | None:
+    """Davranış beyninin şu anki basamağı: 'dinlenme', 'ilgilenme', 'sikilma', 'uyku', 'kose'.
+
+    Kafa takibi bunu sorar. Beyin henüz yüklenmediyse ya da hata olursa None döner.
+    Not: davranis._beyin iç değişken; beyin ekibi ileride basamak() diye bir fonksiyon açarsa buradan ona geçilir.
+    """
+    try:
+        from brain import davranis
+
+        return davranis._beyin.durum.basamak
+    except Exception:
+        return None

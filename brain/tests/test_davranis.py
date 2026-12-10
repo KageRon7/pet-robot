@@ -54,7 +54,8 @@ def test_esneme_sleepy():
 def test_sinirli_geri_cekilme_ve_sessizlik():
     beyin = DavranisBeyni(kesin(), tohum=1)
     k = beyin.isle(b1(0, [("angry", 0)]))
-    assert k.emotion == "startled"
+    # Ferhat'ın kararı: ürkmez, sessizce geri çekilir (sakin ve kısık, köşeye çekilme klibi)
+    assert k.emotion == "idle" and k.intensity <= 0.4 and k.clip == "koseye_cekilme"
     # 60 sn boyunca kendi başına eylem yok
     gelenler = tiklet(beyin, 1, 59, lambda sn: [("angry", sn)])
     assert gelenler == []

@@ -1,7 +1,8 @@
 {
   "format": "C3-taslak",
   "name": "iyigeceler ",
-  "emotion": "idle",
+  "emotion": "sleepy",
+  "kind": "special",
   "loop": true,
   "duration_ms": 19750,
   "keys": [

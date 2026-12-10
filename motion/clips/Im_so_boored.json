@@ -1,7 +1,8 @@
 {
   "format": "C3-taslak",
   "name": "adsız klip",
-  "emotion": "idle",
+  "emotion": "sleepy",
+  "kind": "mood",
   "loop": false,
   "duration_ms": 14800,
   "keys": [

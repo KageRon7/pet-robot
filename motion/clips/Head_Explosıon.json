@@ -1,7 +1,8 @@
 {
   "format": "C3-taslak",
   "name": "Baş Patlaması(BuUM)",
-  "emotion": "idle",
+  "emotion": "startled",
+  "kind": "special",
   "loop": false,
   "duration_ms": 11800,
   "keys": [

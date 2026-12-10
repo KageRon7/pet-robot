@@ -2,6 +2,7 @@
   "format": "C3-taslak",
   "name": "Bekleme Ekranı ",
   "emotion": "idle",
+  "kind": "mood",
   "loop": true,
   "duration_ms": 15800,
   "keys": [

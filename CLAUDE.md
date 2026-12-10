@@ -22,7 +22,7 @@ HAL sayesinde router simülatöre mi robota mı gittiğini bilmez.
 | `router/` | `canli.py` (canlı mod girişi), `hal.py` (C1→C2, `SimulatorHAL`), `animasyon.py` (klip oynatma), `beyin_istemcisi.py` | Kaan |
 | `brain/` | `kurallar.py` (`decide(b1)`), `claude_beyin.py` (model `claude-haiku-5-5`, hata → kural beyni) | Azat (+Ferhat) |
 | `motion/` | `simulator.py`, `klip.py` (`Klip`, `Enterpolator`), `yuz.py` (yüz çizimi), `clips/*.json` (C3 klipleri) | Reşat, tasarım Tuğra |
-| `firmware/` | **Tek resmi program `animasyon_oynatma/`** (`src/main.cpp`). Pinler: servo 13,12,14,27,26 · ekran CS 5, DC 2, RST 4. `serial_deneme/` ve kökteki `test/` eski alıştırma, dokunma | Eda, Onur |
+| `firmware/` | **Tek resmi program `animasyon_oynatma/`** (`src/main.cpp`). Pinler: servo 13,12,14,27,26 · ekran CS 5, DC 2, RST 4. Eski alıştırmalar (`serial_deneme/`, kökteki `test/`) 10 Aralık'ta silindi | Eda, Onur |
 | `tools/fake_events/` | Sahte olay üreteci (`python -m tools.fake_events`) | herkes |
 | `docs/TEAM_GUIDE.md` | Ekip kuralları ve takvim (sadece gerektiğinde oku) | — |
 
@@ -30,16 +30,18 @@ HAL sayesinde router simülatöre mi robota mı gittiğini bilmez.
 Beyin seçimi `.env` içinde `BEYIN=claude|sahte` (boşsa kural beyni). Simülatör/robot geçişi `ROBOT_PORT` ile.
 
 ## Sözleşmeler (özet — ayrıntı `contracts/`)
-- **A1 face_track** (~15 Hz, sadece refleks): `{type:"face_track", t, present, x, y (0–1, sol üst 0,0), looking_at_robot}`
-- **A2 event**: `{type:"event", t, event, confidence (≥0.6), duration_s}` · event ∈ `user_arrived, user_left, smile, yawn, drowsy, looking_at_robot_long`
-- **B1** router → beyin: `{now, current_mood{emotion,intensity}, session{user_present_minutes,last_break_minutes_ago}, recent_events[{event,ago_s}], memories[≤5]}`
+- **A1 face_track** (~15 Hz, sadece refleks): `{type:"face_track", t, present, x, y (0–1, sol üst 0,0), looking_at_robot, head_dir?, head_yaw?, head_pitch?}` · head_dir ∈ `center, left, right, up, down` (kullanıcının kendi yönü; 0.2'de eklendi, isteğe bağlı)
+- **A2 event**: `{type:"event", t, event, confidence (≥0.6), duration_s, label?}` · event ∈ `user_arrived, user_left, smile, yawn, drowsy, looking_at_robot_long, sad, angry, surprised` + 0.2 (8 Aralık): `hand_near, face_covered, face_uncovered, head_down_long, answer_yes, answer_no, room_dark, room_bright, second_face_appeared, second_face_gone, hand_wave, thumbs_up, middle_finger, stop, shush, salute, object_appeared, object_gone, object_shown`
+  - `label` sadece `object_*` olaylarında ve zorunlu; liste `contracts.ObjectLabel` (cup, bottle, cell phone, game controller, remote, sports ball, teddy bear, bear, book, laptop, scissors, backpack, umbrella, apple, banana, orange, bowl).
+- **B1** router → beyin: `{now, current_mood{emotion,intensity}, session{user_present_minutes,last_break_minutes_ago}, recent_events[{event,ago_s,label?}], memories[≤5]}`
 - **B2** beyin → router: `{emotion, intensity 0–1, duration_s, memory_note|null, reason, clip|null}` · emotion ∈ `idle, happy, curious, sleepy, sad, playful, startled`
   - `clip` (isteğe bağlı): beynin istediği klibin adı = dosya adı (`motion/clips/hapsirma.json` → `"hapsirma"`, kimlik kuralı `contracts.clip_id()`, ESP32 aktarıcısıyla aynı). Boş → duyguya göre klip. Bilinmeyen ad → router yok sayar, loglar, duyguya göre devam eder.
   - Bozuk JSON / liste dışı duygu / >5 sn gecikme → router sessizce `idle`'a düşer ve loglar. Sistem LLM yüzünden asla durmaz; kurallı beyin yedekte kalır.
 - **C1** mantıksal poz (router → HAL): `{body_yaw, head_pan, head_tilt, ear_left, ear_right, ms}`
 - **C2** kablo (HAL → ESP32, 115200 baud, tek satır JSON + `\n`): `{v:1, seq, cmd: move|ping|neutral|anim, deg:[S0..S4], ms, name}` → `{ack:seq, ok}` / hata: `bad_json, bad_cmd, out_of_range`
   - ESP32: millis() ile yumuşak geçiş, sınır dışı açıyı reddeder, 3 sn mesaj yoksa nötre döner. Python her 1 sn `ping` atar. `anim` ESP32'ye gömülü klibi adıyla oynatır (bilinmeyen ad → `bad_cmd`); 256 karakterden uzun mesaj reddedilir.
-- **C3** animasyon klibi (Yüz Atölyesi → `motion/clips/*.json`): `{format:"C3", name, emotion, loop, duration_ms, keys:[{t_ms, ease, face{...}, pose{C1}}]}`
+- **C3** animasyon klibi (Yüz Atölyesi → `motion/clips/*.json`): `{format:"C3", name, emotion, kind?, loop, duration_ms, keys:[{t_ms, ease, face{...}, pose{C1}}]}`
+  - `emotion` 7 duygudan biri (duygu etiketi). `kind` (isteğe bağlı, yoksa `mood`) ∈ `mood` (duyguya göre rastgele seçilebilir), `special` (tek seferlik tepki, sadece adıyla oynar), `move` (avatarın yürüme/oturma hareketi). Her yeni klip bu iki etiketle gelir; `motion/tests/test_klip_etiketleri.py` denetler.
   - ease ∈ `smooth, stop, linear, snap, bounce` · ≥2 kare, ilk `t_ms`=0 · pose C1 aralıklarını aşmaz.
   - Router 25 adım/sn oynatır: her 40 ms'de ara pozu (Yüz Atölyesi'yle aynı ease hesabı) `ms:40` ile C1 olarak yollar. Bir duyguya birden çok klip → router rastgele seçer. Beyin normalde sadece duygu seçer; isterse B2 `clip` ile belirli bir klibi adıyla ister.
 - Sabit listeler kapalıdır: listede olmayan değer gönderilmez, alıcı yok sayar.
@@ -47,17 +49,17 @@ Beyin seçimi `.env` içinde `BEYIN=claude|sahte` (boşsa kural beyni). Simülat
 ## Servo eşlemesi (beta, 5 servo)
 | Kanal | Eklem | Mantıksal aralık | Parça |
 |---|---|---|---|
-| S0 | body_yaw (gövde, Ø75 rulman) | −45° … +45° | MG996R |
+| S0 | body_yaw (gövde, Ø75 rulman) | −45° … +45° | MG90S |
 | S1 | head_pan | −90° … +90° (0 = gövdeyle aynı yön) | MG90S |
 | S2 | head_tilt | −10° … +45° | MG90S |
 | S3 | ear_left (3 parçalı, ipli) | 0 (yatık) … 1 (dik) | MG90S |
 | S4 | ear_right | 0 … 1 (servo ayna takılı, kalibrasyonda "ters") | MG90S |
 
 Kulak → derece: 1 = 150°, 0 = 60°, nötr 0.8 ≈ 132° (sağ kulak ters: 1 = 30°, 0 = 120°). Kodda `contracts/motion.py`: `EAR_UP_DEG, EAR_DOWN_DEG, EAR_NEUTRAL, ear_to_deg()`.
-Güç: 5V 5A harici, ESP32 ile ortak GND; servolar ESP32'den beslenmez. Yüz ekranı: 2.4" ILI9341 SPI 320×240.
+Güç: bilgisayara tek USB-C kablo (güç + veri, ayrı adaptör yok; 16 Kas / 7 Ara kararı). Kablo en fazla 3 A taşır: aynı anda en fazla 2 motor hareket eder, ≥2200 µF kapasitör, servolar ESP32'nin 3V3'ünden değil USB-C ara kartının 5V hattından beslenir, ortak GND. Yetmezse B planı: şarj aleti + USB-C kutusu. Yüz ekranı: 2.4" ILI9341 SPI 320×240.
 Kuyruk ve patiler vize sonrası (yeni sözleşme sürümüyle girer). Ölçü değişirse önce teknik resim, sonra sözleşme güncellenir.
 
-Not: Yüz ekranı ESP32'de; klipler `firmware/animasyon_aktar.py` ile karta gömülür ve `anim` ile oynatılır.
+Not: Yüz ekranı ESP32'de; klipler derlemede `firmware/animasyon_oynatma/klipleri_hazirla.py` ile `motion/clips/`'ten otomatik karta gömülür ve `anim` ile oynatılır. Klip adı = `contracts.clip_id()` (Türkçe harf → ASCII: `derın_uyku` → `derin_uyku`).
 
 ## Kurallar
 - Gizlilik: kamera görüntüsü router'a, LLM'e veya diske **asla** gitmez. Hafızaya sadece `memory_note` yazılır.
@@ -69,7 +71,7 @@ Not: Yüz ekranı ESP32'de; klipler `firmware/animasyon_aktar.py` ile karta göm
 - RAG hafızası şimdilik dondurulmuş (vize sonrası).
 
 ## Claude için çalışma notları (token tasarrufu)
-- **`firmware/animasyon_oynatma/include/animasyonlar.h` otomatik üretilir (~4300 satır): kullanıcı açıkça istemedikçe okuma, elle de düzenleme.** Klip değişince `python firmware/animasyon_aktar.py` ile yeniden üretilir.
+- **`firmware/animasyon_oynatma/include/gomulu_klipler.h` derlemede otomatik üretilir (git'e girmez, çok büyük): kullanıcı açıkça istemedikçe okuma, elle de düzenleme.** Eski `animasyonlar.h` ve `animasyon_aktar.py` kaldırıldı.
 - `motion/clips/*.json` dosyalarının hepsini okuma; gerekirse bir tanesine bak, format zaten yukarıda.
 - Kodda bir şey ararken, `graphify-out/` klasörü varsa (sadece Ferhat'ın bilgisayarında; git'e girmez) önce `graphify-out/GRAPH_REPORT.md` dosyasına bak (hangi sınıf/fonksiyon nerede, kim kimi çağırıyor), sonra sadece ilgili dosyaları aç. `graphify-out/graph.json` ve `graph.html` büyük dosyalar, okuma; bağlantı sorusu için `graphify explain "SınıfAdı"` veya `graphify path "A" "B"` komutunu kullan.
 - Kod değişikliğinden sonra grafiği tazelemek için: `graphify update .` (token harcamaz).
