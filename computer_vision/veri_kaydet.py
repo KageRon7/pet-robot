@@ -177,12 +177,12 @@ def main():
     from mediapipe.tasks import python as mp_python
     from mediapipe.tasks.python import vision
 
-    import faz1  # aynı klasördeki Mustafa'nın kodu: model indirme, blendshape, baş açısı
+    import goz  # aynı klasördeki göz modülü: model indirme, blendshape, baş açısı
 
     defter = VeriDefteri(args.kisi)
-    faz1.modeli_indir()
+    goz.indir(goz.MODEL_URL, goz.MODEL_PATH)
     secenekler = vision.FaceLandmarkerOptions(
-        base_options=mp_python.BaseOptions(model_asset_path=faz1.MODEL_PATH),
+         base_options=mp_python.BaseOptions(model_asset_path=goz.MODEL_PATH),
         running_mode=vision.RunningMode.VIDEO,
         num_faces=1,
         output_face_blendshapes=True,
@@ -212,8 +212,8 @@ def main():
 
             if cekim is not None:
                 if yuz_var:
-                    yaw, pitch = faz1.bas_acisi(sonuc)
-                    cekim.ornek_ekle(simdi, faz1.blendshape_sozlugu(sonuc), yaw, pitch)
+                  yaw, pitch = goz.bas_acisi(sonuc, 0)
+                cekim.ornek_ekle(simdi, goz.blendshape_sozlugu(sonuc, 0), yaw, pitch)
                 if cekim.asama(simdi) == "bitti":
                     if defter.cekim_ekle(cekim.etiket, cekim.satirlar):
                         mesaj = f"kaydedildi: {EKRAN_ADI[cekim.etiket]} ({len(cekim.satirlar)} satir)"
