@@ -2,6 +2,7 @@
   "format": "C3-taslak",
   "name": "koseye cekilme",
   "emotion": "sad",
+  "kind": "special",
   "loop": false,
   "duration_ms": 10200,
   "keys": [
