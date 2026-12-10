@@ -1,6 +1,6 @@
 """Sözleşme 0.2 için router testleri: yeni olaylar, eşya adı, susma, baş yönü.
 
-Çalıştırmak (ana klasörde): python -m pytest router/tests/test_yeni_olaylar.py -v
+Çalıştırmak (ana klasörde): python -m pytest router/tests/test_router_yeni_olaylar.py -v
 """
 
 import asyncio
