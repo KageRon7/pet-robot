@@ -44,6 +44,9 @@ Beyin seçimi `.env` içinde `BEYIN=claude|sahte` (boşsa kural beyni). Simülat
   - `emotion` 7 duygudan biri (duygu etiketi). `kind` (isteğe bağlı, yoksa `mood`) ∈ `mood` (duyguya göre rastgele seçilebilir), `special` (tek seferlik tepki, sadece adıyla oynar), `move` (avatarın yürüme/oturma hareketi). Her yeni klip bu iki etiketle gelir; `motion/tests/test_klip_etiketleri.py` denetler.
   - ease ∈ `smooth, stop, linear, snap, bounce` · ≥2 kare, ilk `t_ms`=0 · pose C1 aralıklarını aşmaz.
   - Router 25 adım/sn oynatır: her 40 ms'de ara pozu (Yüz Atölyesi'yle aynı ease hesabı) `ms:40` ile C1 olarak yollar. Bir duyguya birden çok klip → router rastgele seçer. Beyin normalde sadece duygu seçer; isterse B2 `clip` ile belirli bir klibi adıyla ister.
+- **D** uygulama (avatar + Hub) ↔ router, UDP, TASLAK (`contracts/arayuz.py`, Ferhat onayı bekliyor):
+  - D1 router → uygulama (5555): `{emotion, clip}` · `{look_x, look_y}` (−1..+1) · `{type:"status", t, mood{emotion,intensity}, brain, robot, camera_active, user_present, recent_events[≤5], last_memory_note, game_mode}` · brain ∈ `kurallar, claude, sahte`, robot ∈ `simulator, esp32, none`
+  - D2 uygulama → router (5556, sadece 127.0.0.1): `{type:"command", seq, cmd, value}` · cmd ∈ `set_brain` (BrainKind), `set_avatar` (bool), `game_mode` (bool), `play_clip` (klip adı), `neutral` (null). Cevap yok, sonuç sonraki `status`'ta görünür. Görüntü alanı yoktur.
 - Sabit listeler kapalıdır: listede olmayan değer gönderilmez, alıcı yok sayar.
 
 ## Servo eşlemesi (beta, 5 servo)

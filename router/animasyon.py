@@ -51,7 +51,10 @@ VARSAYILAN_KLIP_S = 4.0  # süresi bilinmeyen klip için
 KLIP_PAYI_S = 0.3  # klip bittikten sonra kısa pay
 
 _hal = KonsolHAL()
-_son_secim: dict[str, str] = {}  # duygu -> en son seçilen klip (arka arkaya tekrarı önlemek için)
+# Tekrar önleme: bir duygunun son oynayan bu kadar klibi yeniden seçilmez (kedi kendini tekrar etmesin).
+# Aday az ise bu sayı (aday sayısı - 1)'e düşer; yani tek klip varsa o yine oynar.
+TEKRAR_YOK = 2
+_son_secim: dict[str, list[str]] = {}  # duygu -> son seçilen klipler (en yenisi sonda)
 _sureler: dict[str, float] | None = None  # klip kimliği -> süre (sn), motion/clips'ten okunur
 _duygular: dict[str, str] | None = None  # klip kimliği -> duygu etiketi (emotion), motion/clips'ten okunur
 _klip_bitis = 0.0  # time.monotonic() cinsinden, şu an oynayan (idle dışı) klibin bitişi
@@ -166,11 +169,20 @@ def varyant_sec(duygu: str) -> str:
     adaylar = sorted(ad for ad, ek in eslesenler if ek == d) or sorted(ad for ad, ek in eslesenler if ek is None)
     if not adaylar:
         return duygu
-    if len(adaylar) > 1 and _son_secim.get(duygu) in adaylar:
-        adaylar = [ad for ad in adaylar if ad != _son_secim[duygu]]
-    secim = random.choice(adaylar)
-    _son_secim[duygu] = secim
-    return secim
+    secim = random.choice(_tekrarsiz(adaylar, _son_secim.get(duygu, [])))
+    gecmis = [ad for ad in _son_secim.get(duygu, []) if ad != secim] + [secim]
+    _son_secim[duygu] = gecmis[-TEKRAR_YOK:] if TEKRAR_YOK > 0 else []
+    return secim 
+
+
+# Son oynayan klipleri aday listesinden çıkarır. En az bir aday her zaman kalır.
+# gecmis: son seçilen klipler, en yenisi sonda.
+def _tekrarsiz(adaylar: list[str], gecmis: list[str]) -> list[str]:
+    kac = min(TEKRAR_YOK, len(adaylar) - 1)
+    if kac <= 0:
+        return adaylar
+    yasak = set(gecmis[-kac:])
+    return [ad for ad in adaylar if ad not in yasak] or adaylar
 
 
 async def animasyon_oynat(ad: str, kaynak: str, sure_s: float = 0.0, klip: str | None = None) -> None:
@@ -208,7 +220,35 @@ async def _ozel_klip_oynat(adaylar: tuple[str, ...], yedek: str, kaynak: str) ->
     if not (_hal.bilinen(yedek) or getattr(_hal, "klip_adlari", None)):
         return 0.0
     await animasyon_oynat(yedek, kaynak)
-    return _klip_sureleri().get(clip_id(_son_secim.get(yedek, yedek)), VARSAYILAN_KLIP_S)
+    son = (_son_secim.get(yedek) or [yedek])[-1]
+    return _klip_sureleri().get(clip_id(son), VARSAYILAN_KLIP_S)
+
+
+
+# Uygulamanın adıyla istediği klibi oynatır (sözleşme D2 play_clip). Bilinmeyen ad yok sayılır.
+async def uygulamadan_klip_oynat(ad: str) -> bool:
+    gercek = istenen_klibi_bul(ad)
+    if gercek is None:
+        print(f"[ANİMASYON] uygulamanın istediği '{ad}' klibi yok, komut yok sayıldı")
+        return False
+    await animasyon_oynat(gercek, kaynak="uygulama", klip=gercek)
+    return True
+
+
+# Robotu nötr poza döndürür (sözleşme D2 neutral). Ekrandaki kedi idle'a geçer.
+# HAL'ın notr() fonksiyonu varsa (ESP32HAL: C2 neutral komutu) o çağrılır; yoksa idle klibi oynar.
+async def notre_don() -> None:
+    try:
+        _klip_bitisini_ayarla("idle")
+        _avatara_bildir("idle", "idle", None)
+        notr = getattr(_hal, "notr", None)
+        if notr is not None:
+            notr()
+        else:
+            await _hal.duygu_oynat("idle", "uygulama", 0.0)
+        print("[ANİMASYON] nötr     kaynak=uygulama")
+    except Exception as hata:
+        print(f"[ANİMASYON] nötre dönülemedi: {hata!r}")
 
 
 async def acilis_oynat() -> None:

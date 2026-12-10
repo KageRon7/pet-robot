@@ -47,6 +47,24 @@ class AnimasyonTestleri(unittest.TestCase):
         for onceki, sonraki in zip(hal.oynanan, hal.oynanan[1:]):
             self.assertNotEqual(onceki, sonraki)
 
+    def test_son_iki_klip_tekrarlanmaz(self):
+        # 3 varyant varsa son oynayan 2 klip seçilmez: her üçlü pencerede üçü de farklı olmalı.
+        hal = self.kur({"happy", "happy_2", "happy_3", "idle"})
+        for _ in range(30):
+            asyncio.run(animasyon.animasyon_oynat("happy", "test"))
+        for i in range(len(hal.oynanan) - 2):
+            self.assertEqual(len(set(hal.oynanan[i:i + 3])), 3, hal.oynanan[i:i + 3])
+
+    def test_tek_klip_varsa_yine_oynar(self):
+        hal = self.kur({"sad", "idle"})
+        for _ in range(3):
+            asyncio.run(animasyon.animasyon_oynat("sad", "test"))
+        self.assertEqual(hal.oynanan, ["sad", "sad", "sad"])
+
+
+
+
+
     def test_idle_ozel_kliplerle_karismaz(self):
         hal = self.kur({"idle", "tsundere", "head_explosion_buum", "im_so_boored"})
         for _ in range(10):
