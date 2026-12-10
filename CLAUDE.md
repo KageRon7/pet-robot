@@ -22,7 +22,7 @@ HAL sayesinde router simülatöre mi robota mı gittiğini bilmez.
 | `router/` | `canli.py` (canlı mod girişi), `hal.py` (C1→C2, `SimulatorHAL`), `animasyon.py` (klip oynatma), `beyin_istemcisi.py` | Kaan |
 | `brain/` | `kurallar.py` (`decide(b1)`), `claude_beyin.py` (model `claude-haiku-5-5`, hata → kural beyni) | Azat (+Ferhat) |
 | `motion/` | `simulator.py`, `klip.py` (`Klip`, `Enterpolator`), `yuz.py` (yüz çizimi), `clips/*.json` (C3 klipleri) | Reşat, tasarım Tuğra |
-| `firmware/` | **Tek resmi program `animasyon_oynatma/`** (`src/main.cpp`). Pinler: servo 13,12,14,27,26 · ekran CS 5, DC 2, RST 4. `serial_deneme/` ve kökteki `test/` eski alıştırma, dokunma | Eda, Onur |
+| `firmware/` | **Tek resmi program `animasyon_oynatma/`** (`src/main.cpp`). Pinler: servo 13,12,14,27,26 · ekran CS 5, DC 2, RST 4. Eski alıştırmalar (`serial_deneme/`, kökteki `test/`) 10 Aralık'ta silindi | Eda, Onur |
 | `tools/fake_events/` | Sahte olay üreteci (`python -m tools.fake_events`) | herkes |
 | `docs/TEAM_GUIDE.md` | Ekip kuralları ve takvim (sadece gerektiğinde oku) | — |
 
@@ -71,7 +71,7 @@ Not: Yüz ekranı ESP32'de; klipler derlemede `firmware/animasyon_oynatma/kliple
 - RAG hafızası şimdilik dondurulmuş (vize sonrası).
 
 ## Claude için çalışma notları (token tasarrufu)
-- **`firmware/animasyon_oynatma/include/gomulu_klipler.h` derlemede otomatik üretilir (git'e girmez, çok büyük): kullanıcı açıkça istemedikçe okuma, elle de düzenleme.** Eski `animasyonlar.h` ve `firmware/animasyon_aktar.py` artık kullanılmıyor.
+- **`firmware/animasyon_oynatma/include/gomulu_klipler.h` derlemede otomatik üretilir (git'e girmez, çok büyük): kullanıcı açıkça istemedikçe okuma, elle de düzenleme.** Eski `animasyonlar.h` ve `animasyon_aktar.py` kaldırıldı.
 - `motion/clips/*.json` dosyalarının hepsini okuma; gerekirse bir tanesine bak, format zaten yukarıda.
 - Kodda bir şey ararken, `graphify-out/` klasörü varsa (sadece Ferhat'ın bilgisayarında; git'e girmez) önce `graphify-out/GRAPH_REPORT.md` dosyasına bak (hangi sınıf/fonksiyon nerede, kim kimi çağırıyor), sonra sadece ilgili dosyaları aç. `graphify-out/graph.json` ve `graph.html` büyük dosyalar, okuma; bağlantı sorusu için `graphify explain "SınıfAdı"` veya `graphify path "A" "B"` komutunu kullan.
 - Kod değişikliğinden sonra grafiği tazelemek için: `graphify update .` (token harcamaz).
