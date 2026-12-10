@@ -1,7 +1,7 @@
 {
   "format": "C3-taslak",
   "name": "el sallamaya karşilik selam ",
-  "emotion": "idle",
+  "emotion": "happy",
   "kind": "special",
   "loop": true,
   "duration_ms": 8800,
