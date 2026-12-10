@@ -245,3 +245,43 @@ def test_dur_ve_sus_kendi_eylemlerini_susturur(ad, ayar):
     sure = int(getattr(VARSAYILAN, ayar))
     assert tiklet(b, 1, sure - 1) == []
     assert b.durum.sessizlik_bitis == pytest.approx((T0 + timedelta(seconds=sure)).timestamp())
+
+
+# ---------------------------------------------------------------- Tuğra'nın 7 klibi (Ferhat, 10 Ara)
+
+def _saklambac_turu(tur):
+    # tur. "ce-ee"nin kararını döner (turlar 5 sn arayla)
+    b = beyin()
+    for i in range(tur):
+        b.isle(b1(i * 5, [("face_covered", 0)]))
+        k = b.isle(b1(i * 5 + 2, [("face_uncovered", 0)]))
+    return k
+
+
+def _uzuntu_son_adimi():
+    # Üzüntü merdiveninin 3. adımı: köşeye çekilme
+    b = beyin()
+    for sn in (0, 30, 60):
+        k = b.isle(b1(sn, [("sad", 0)]))
+    return k
+
+
+@pytest.mark.parametrize("ad, karar, klip", [
+    ("kızgın kullanıcı", lambda: beyin().isle(b1(0, [("angry", 0)])), "koseye_cekilme"),
+    ("üzüntü merdiveni son adım", _uzuntu_son_adimi, "koseye_cekilme"),
+    ("orta parmak", lambda: beyin().isle(b1(0, [("middle_finger", 0)])), "orta_parmaga_kusup_arkasini_donme"),
+    ("el sallama", lambda: beyin().isle(b1(0, [("hand_wave", 0)])), "el_sallamaya_karsilik_selam"),
+    ("asker selamı", lambda: beyin().isle(b1(0, [("salute", 0)])), "asker_selamina_karsilik_selam"),
+    ("oyun kolu", lambda: beyin().isle(b1(0, [("object_shown", 0, "game controller")])), "oyun_koluna_heyecanla_bakma"),
+    ("saklambaç 1. tur", lambda: _saklambac_turu(1), "saklambacta_ce_ee"),
+    ("saklambaç 4. tur (coşku)", lambda: _saklambac_turu(4), "saklambacta_ce_ee"),
+    ("şşş", lambda: beyin().isle(b1(0, [("shush", 0)])), "sss_e_kulak_indirip_susma"),
+])
+def test_tugranin_klipleri_dogru_olaya_bagli(ad, karar, klip):
+    k = karar()
+    assert k is not None and k.clip == klip, ad
+
+
+def test_kizgin_kullanicida_kedi_urkmez_sakin_ve_kisik():
+    k = beyin().isle(b1(0, [("angry", 0)]))
+    assert k.emotion == "idle" and k.intensity <= 0.4
