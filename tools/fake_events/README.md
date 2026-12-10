@@ -9,6 +9,8 @@ Computer Vision ve beyin hazır olmadan, [Arayüz Sözleşmeleri v0.1](https://c
 | `B1` | Router → beyin bağlamı | Her A2'de | Azat |
 | `B2` | Beynin kararı | A2'den 0.3–1.5 sn sonra | Kaan, Reşat |
 
+Sözleşme 0.2'nin 19 yeni olayı da üretilir: el işaretleri (`hand_wave`, `thumbs_up`, `stop`, `shush`, `salute`, `middle_finger`, `hand_near`), kafayla `answer_yes`/`answer_no`, `head_down_long`, saklambaç (`face_covered` → `face_uncovered`, 1-4 tur), oda ışığı (`room_dark` → `room_bright`), ikinci kişi (`second_face_appeared` → `second_face_gone`) ve eşyalar (`object_appeared` → `object_gone`, `object_shown`; hepsinde `label` dolu). Çiftler hep sırayla gelir. Sadece eski olayları istersen: `KullaniciAyarlari(yeni_olaylar=False)`.
+
 Eşikler sözleşmedekiyle aynı: yüz 2 sn görünürse `user_arrived`, 10 sn yoksa `user_left`, robota 3 sn bakarsa `looking_at_robot_long`. `confidence` hiçbir zaman 0.6'nın altına düşmez. Kararların yaklaşık %10'u test için bilerek eşleme dışı bir duygudur (örneğin gülümsemeye `startled`).
 
 ## Komut satırından
@@ -50,11 +52,26 @@ asyncio.create_task(SahteOlayUreteci().kuyruga_aktar(kuyruk))
 
 Kullanıcının ne sıklıkla güleceğini, esneyeceğini değiştirmek için `KullaniciAyarlari` ver: `SahteOlayUreteci(kullanici_ayarlari=KullaniciAyarlari(esneme_dakikada=5))`.
 
+## Elle yazılmış senaryolar (davranış beyniyle)
+
+Rastgele akış yerine belirli bir durumu denemek için (sanal saat, saniyeler içinde biter):
+
+```bash
+python -m tools.fake_events.senaryo              # liste
+python -m tools.fake_events.senaryo saklambac    # yüz kapat-aç oyunu
+python -m tools.fake_events.senaryo kusme        # orta parmak: küsme ve barışma
+python -m tools.fake_events.senaryo karanlik     # oda kararınca uyku, ışıkla ırkılma
+python -m tools.fake_events.senaryo hepsi
+```
+
+Yeni senaryolar: `saklambac`, `kusme`, `kusme_uzun`, `karanlik`, `misafir`, `isaretler`, `sus`, `esyalar`. Eşya olayı senaryoda `"object_shown:sports ball"` diye yazılır.
+
 ## Dosyalar
 
 | Dosya | Ne var |
 | --- | --- |
 | `kullanici.py` | Sahte kullanıcı: A1 ve A2 üretir |
+| `senaryo.py` | Elle yazılmış olay dizileriyle davranış beynini dener |
 | `beyin_tarafi.py` | B1 bağlamı ve sahte B2 kararı |
 | `uretec.py` | Hepsini sanal bir saatle birleştiren `SahteOlayUreteci` |
 | `__main__.py` | Komut satırı |
