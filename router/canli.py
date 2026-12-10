@@ -23,6 +23,7 @@ import time
 from contracts import FaceTrack, PerceptionEvent
 from router import animasyon
 from router.animasyon import acilis_oynat, kapat
+from router.avatar_gonderici import avatar_al
 from router.beyin_istemcisi import BaglamTutucu, beyin_basamagi
 from router.kafa_takibi import KafaTakipci
 from router.tests.faz0_demo import router, tik_dongusu
@@ -56,20 +57,21 @@ def yuz_takibi_cevir(satir: str) -> FaceTrack | None:
         return None  # A1 saniyede ~15 kez geliyor, bozuğu sessizce atla
 
 
-# Ayrı bir thread'de boruyu okur: olayları router'ın kuyruğuna, yüz takibini kafa takipçisine verir.
 def boruyu_oku(kuyruk: asyncio.Queue, dongu: asyncio.AbstractEventLoop, bitti: threading.Event, takipci) -> None:
     for satir in sys.stdin:
         mesaj = satiri_cevir(satir)
         if mesaj is not None:
             asyncio.run_coroutine_threadsafe(kuyruk.put(mesaj), dongu)
             continue
+        iz = yuz_takibi_cevir(satir)
+        if iz is None:
+            continue
+        avatar_al().bakis_gonder(iz.x, iz.y, iz.present)  # ekrandaki kedi kullanıcıya baksın
         if takipci is not None:
-            iz = yuz_takibi_cevir(satir)
-            if iz is not None:
-                    dongu.call_soon_threadsafe(
-                    takipci.yuz_geldi, iz.x, iz.y, iz.present, iz.looking_at_robot, time.monotonic(),
-                    iz.head_yaw, iz.head_pitch,  # sözleşme 0.2: baş yönü (eski gözde None gelir)
-                )
+            dongu.call_soon_threadsafe(
+                takipci.yuz_geldi, iz.x, iz.y, iz.present, iz.looking_at_robot, time.monotonic(),
+                iz.head_yaw, iz.head_pitch,  # sözleşme 0.2: baş yönü (eski gözde None gelir)
+            )
     print("[CANLI] kamera kapandı, router durduruluyor")
     bitti.set()
 

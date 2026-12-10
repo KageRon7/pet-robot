@@ -9,6 +9,7 @@ istediyse klip adını) HAL'a iletir. Seçim sırası:
   3. Hiçbiri yoksa takma ad, o da yoksa idle.
 Açılışta "gunaydin", kapanırken "iyi_geceler" klibi oynar (klip yoksa happy / sleepy).
 klip_oynuyor(): kafa takibi, klip sürerken durmak için bunu sorar.
+Avatar: oynayan her klibin ruh hali ekrandaki kediye de gönderilir (router/avatar_gonderici.py).
 
 Güvenlik: klip yoksa ya da hata olursa program çökmez, idle'a döner.
 """
@@ -21,6 +22,7 @@ import time
 from pathlib import Path
 
 from contracts import clip_id
+from router.avatar_gonderici import avatar_al
 from router.gun_zamani import donem
 from router.hal import KonsolHAL
 
@@ -51,6 +53,7 @@ KLIP_PAYI_S = 0.3  # klip bittikten sonra kısa pay
 _hal = KonsolHAL()
 _son_secim: dict[str, str] = {}  # duygu -> en son seçilen klip (arka arkaya tekrarı önlemek için)
 _sureler: dict[str, float] | None = None  # klip kimliği -> süre (sn), motion/clips'ten okunur
+_duygular: dict[str, str] | None = None  # klip kimliği -> duygu etiketi (emotion), motion/clips'ten okunur
 _klip_bitis = 0.0  # time.monotonic() cinsinden, şu an oynayan (idle dışı) klibin bitişi
 
 
@@ -85,6 +88,35 @@ def _klip_sureleri() -> dict[str, float]:
                 pass
     return _sureler
 
+# Her klibin duygu etiketini (C3 "emotion") bir kez okur: "gunaydin" -> "happy" gibi.
+# Avatar 7 duygudan birini bekliyor; klip adıyla oynatılan kliplerin duygusunu buradan buluruz.
+def _klip_duygulari() -> dict[str, str]:
+    global _duygular
+    if _duygular is None:
+        _duygular = {}
+        for yol in KLIP_KLASORU.glob("*.json"):
+            try:
+                with open(yol, encoding="utf-8") as dosya:
+                    duygu = json.load(dosya).get("emotion")
+                if duygu:
+                    _duygular[clip_id(yol.stem)] = str(duygu).strip().lower()
+            except (OSError, ValueError):
+                pass
+    return _duygular
+
+
+# Oynayan klibin ruh halini ekrandaki kediye bildirir. Avatar kapalıysa ya da hata olursa sessizce geçer.
+# ad: router'ın istediği duygu (ya da klip adı), gercek: HAL'ın oynattığı klip,
+# klip: beyin (ya da açılış/kapanış) belirli bir klip istediyse onun adı.
+def _avatara_bildir(ad: str, gercek: str, klip: str | None) -> None:
+    try:
+        duygu = _klip_duygulari().get(clip_id(gercek)) or TAKMA_AD.get(ad, ad)
+        # Klip sadece özellikle istendiyse gider; yoksa avatar o duygudaki kendi kliplerinden seçer.
+        avatar_al().ruh_hali_gonder(duygu, gercek if klip else None)
+    except Exception as hata:
+        print(f"[ANİMASYON] avatara bildirilemedi: {hata!r}")
+
+    
 
 def _klip_bitisini_ayarla(klip: str) -> None:
     global _klip_bitis
@@ -153,12 +185,14 @@ async def animasyon_oynat(ad: str, kaynak: str, sure_s: float = 0.0, klip: str |
             gercek = "idle"
         print(f"[ANİMASYON] {gercek:<9} kaynak={kaynak}")
         _klip_bitisini_ayarla(gercek)
+        _avatara_bildir(ad, gercek, klip)  # ekrandaki kedi de aynı ruh haline geçsin
         await _hal.duygu_oynat(gercek, kaynak, sure_s)
     except Exception as hata:
         print(f"[ANİMASYON] HATA: {hata!r}, idle'a dönülüyor")
         if gercek != "idle":
             try:
                 _klip_bitisini_ayarla("idle")
+                _avatara_bildir("idle", "idle", None)
                 await _hal.duygu_oynat("idle", "hata", 0.0)
             except Exception as hata2:
                 print(f"[ANİMASYON] idle de oynatılamadı: {hata2!r}")
