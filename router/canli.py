@@ -26,6 +26,7 @@ from router.animasyon import acilis_oynat, kapat
 from router.avatar_gonderici import avatar_al
 from router.beyin_istemcisi import BaglamTutucu, beyin_basamagi
 from router.kafa_takibi import KafaTakipci
+from router.komut_alici import komut_dinle
 from router.tests.faz0_demo import router, tik_dongusu
 from tools.fake_events.uretec import Mesaj
 
@@ -106,12 +107,15 @@ async def main(bitti: threading.Event) -> None:
     takipci = takipci_kur()
     threading.Thread(target=boruyu_oku, args=(kuyruk, dongu, bitti, takipci), daemon=True).start()
     gorevler = [asyncio.create_task(router(kuyruk, baglam))]
+    komutlar = await komut_dinle()  # uygulamadan (avatar / Hub) gelen D2 komutları, 127.0.0.1:5556
     print("[CANLI] router hazır, kameradan olay bekleniyor" + (" (kafa takibi açık)" if takipci else ""))
     await acilis_oynat()
     gorevler.append(asyncio.create_task(tik_dongusu(baglam)))  # tik, Günaydın klibinden sonra başlar
     try:
         await asyncio.to_thread(bitti.wait)
     finally:
+        if komutlar is not None:
+            komutlar.close()
         for g in gorevler:
             g.cancel()
         await asyncio.gather(*gorevler, return_exceptions=True)

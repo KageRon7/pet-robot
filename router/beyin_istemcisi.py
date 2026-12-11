@@ -59,6 +59,64 @@ class BaglamTutucu:
 
 _claude_beyin = None  # Claude beyni bir kez kurulur, sonra hep aynısı kullanılır
 _secim_yapildi = False  # .env bir kez okunur
+_beyin_turu = "kurallar"  # şu an çalışan beyin: "kurallar", "claude" ya da "sahte"
+BEYIN_TURLERI = ("kurallar", "claude", "sahte")
+
+
+# İstenen beyni kurar. Claude kurulamazsa (anahtar yok vb.) kural beynine döner.
+def _beyni_kur(secim: str) -> None:
+    global _claude_beyin, _beyin_turu
+    _claude_beyin = None
+    _beyin_turu = "kurallar"
+    if secim not in ("claude", "sahte"):
+        print("[BEYİN] kural beyni kullanılıyor")
+        return
+    from brain.claude_beyin import ClaudeBeyin, GercekClaudeIstemci, SahteClaudeIstemci
+
+    try:
+        istemci = GercekClaudeIstemci() if secim == "claude" else SahteClaudeIstemci()
+    except Exception as hata:  # anahtar yoksa kedi kural beyniyle devam eder
+        print(f"[BEYİN] Claude beyni kurulamadı ({hata}), kural beyni kullanılıyor")
+        return
+    _claude_beyin = ClaudeBeyin(istemci)
+    _beyin_turu = secim
+    print(f"[BEYİN] {secim} beyni kullanılıyor")
+
+
+# .env'deki BEYIN ayarına göre Claude beynini bir kez kurar; kural beyni seçiliyse None döner.
+def _claude_beynini_al():
+    global _secim_yapildi
+    if not _secim_yapildi:
+        _secim_yapildi = True
+        try:
+            from dotenv import load_dotenv
+
+            load_dotenv()
+        except ImportError:
+            pass
+        _beyni_kur(os.environ.get("BEYIN", "kurallar").strip().lower())
+    return _claude_beyin
+
+
+# Çalışırken beyni değiştirir (uygulamadan gelen set_brain komutu, sözleşme D2).
+# Liste dışı değer yok sayılır; Claude kurulamazsa kural beynine düşer. Çalışan beynin adını döner.
+def beyin_ayarla(secim: str) -> str:
+    global _secim_yapildi
+    secim = str(secim).strip().lower()
+    if secim not in BEYIN_TURLERI:
+        print(f"[BEYİN] bilinmeyen beyin '{secim}' istendi, değişmedi")
+        return beyin_turu()
+    _secim_yapildi = True  # artık .env'e bakılmaz, uygulamanın seçimi geçerli
+    _beyni_kur(secim)
+    return _beyin_turu
+
+
+# Şu an çalışan beynin adı: "kurallar", "claude" ya da "sahte".
+def beyin_turu() -> str:
+    _claude_beynini_al()
+    return _beyin_turu
+
+_secim_yapildi = False  # .env bir kez okunur
 
 
 # .env'deki BEYIN ayarına göre Claude beynini bir kez kurar; kural beyni seçiliyse None döner.

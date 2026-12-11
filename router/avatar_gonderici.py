@@ -22,10 +22,10 @@ import os
 import socket
 import time
 
-from contracts import Emotion
+from contracts import AVATAR_PORT, Emotion
 
 VARSAYILAN_ADRES = "127.0.0.1"  # avatar aynı bilgisayarda çalışıyor
-VARSAYILAN_PORT = 5555  # robot_koprusu.py ile aynı olmalı
+VARSAYILAN_PORT = AVATAR_PORT  # sözleşme D1 (5555), robot_koprusu.py ile aynı olmalı
 BAKIS_HZ = 10.0  # kamera saniyede ~15 A1 yolluyor; avatara saniyede en fazla bu kadar bakış gider
 BAKIS_MIN_FARK = 0.03  # bakış bundan az değiştiyse paket gönderme (gereksiz trafik olmasın)
 YON_X = -1.0  # kamera görüntüsü aynalı değil: kullanıcı kendi sağına kayınca görüntüde sola kayar.
@@ -127,12 +127,38 @@ def avatar_al() -> AvatarGonderici | KapaliAvatar:
             print("[AVATAR] kapalı (.env AVATAR=kapali)")
             _avatar = KapaliAvatar()
         else:
-            try:
-                port = int(os.environ.get("AVATAR_PORT", VARSAYILAN_PORT))
-            except ValueError:
-                port = VARSAYILAN_PORT
-            _avatar = AvatarGonderici(port=port)
+            
+            _avatar = _acik_avatar()
     return _avatar
+
+# .env'deki AVATAR_PORT'a (yoksa 5555) gönderen yeni bir gönderici kurar.
+def _acik_avatar() -> AvatarGonderici:
+    try:
+        port = int(os.environ.get("AVATAR_PORT", VARSAYILAN_PORT))
+    except ValueError:
+        port = VARSAYILAN_PORT
+    return AvatarGonderici(port=port)
+
+
+# Çalışırken avatar bağlantısını açar ya da kapatır (uygulamadan gelen set_avatar komutu, sözleşme D2).
+def avatar_ac_kapat(acik: bool) -> None:
+    global _avatar
+    simdiki = avatar_al()
+    if acik and isinstance(simdiki, KapaliAvatar):
+        _avatar = _acik_avatar()
+        print("[AVATAR] açıldı (uygulama isteği)")
+    elif not acik and not isinstance(simdiki, KapaliAvatar):
+        getattr(simdiki, "kapat", lambda: None)()
+        _avatar = KapaliAvatar()
+        print("[AVATAR] kapatıldı (uygulama isteği)")
+
+
+# Avatara paket gönderiliyor mu?
+def avatar_acik_mi() -> bool:
+    return not isinstance(avatar_al(), KapaliAvatar)
+
+
+
 
 
 # Testlerde ya da elle denemede göndericiyi değiştirmek için.

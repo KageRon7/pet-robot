@@ -196,6 +196,10 @@ class ESP32HAL:
     async def duygu_oynat(self, duygu: str, kaynak: str, sure_s: float) -> None:
         # Yeni klip eskisini keser (firmware tarafında). Süreyi klibin kendisi belirler.
         self.komut_gonder("anim", name=duygu)
+        
+    # Robotu nötr poza döndürür (C2 neutral). Kuyruğa bırakır, hemen döner.
+    def notr(self) -> None:
+        self.komut_gonder("neutral")
 
     def kapat(self) -> None:
         """Nötr komutunu gönderir, thread'leri durdurur, bağlantıyı kapatır. Birden çok çağrılabilir."""

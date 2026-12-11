@@ -18,6 +18,10 @@ REFLEKS_TABLOSU = {
 SUSTURAN_OLAYLAR = {"shush", "stop"}
 SUSMA_S = 30.0
 _sus_bitis = 0.0  # susmanın bittiği an (time.monotonic() cinsinden); 0 = susmuyor
+# OYUN MODU: uygulamadan gelen game_mode komutu (sözleşme D2) açar. Kullanıcı oyun oynarken kedi
+# köşesinde uyur: olaylar beyne yine kaydedilir ama refleks, beyin kararı ve tik kararı oynatılmaz.
+OYUN_MODU_KLIBI = "sleepy"
+_oyun_modu = False
 
 TIK_ARALIGI_S = 1.0  # davranış beyni ~1 sn'de bir tik bekliyor
 AYNI_KARAR_S = 3.0  # aynı karar bu süre içinde ikinci kez gelirse tekrar oynatılmaz
@@ -30,6 +34,22 @@ _son_oynanan: tuple[object, float] | None = None  # (karar, time.monotonic())
 def ad_al(deger) -> str:
     # Enum ise içindeki yazıyı, değilse kendisini döndürür.
     return str(getattr(deger, "value", deger))
+
+# Oyun modu açık mı? (kedi köşesinde uyuyor, kendiliğinden bir şey yapmıyor)
+def oyun_modu() -> bool:
+    return _oyun_modu
+
+
+# Oyun modunu açar ya da kapatır. Açılınca kedi uyur, kapanınca idle'a döner.
+async def oyun_modu_ayarla(acik: bool) -> None:
+    global _oyun_modu
+    acik = bool(acik)
+    if acik == _oyun_modu:
+        return
+    _oyun_modu = acik
+    print(f"[ROUTER] oyun modu {'açık' if acik else 'kapalı'}")
+    await animasyon_oynat(OYUN_MODU_KLIBI if acik else "idle", kaynak="uygulama")
+
 
 
 def arka_planda(coro) -> None:
@@ -51,6 +71,8 @@ async def karari_oyna(cevap, kaynak: str) -> None:
         print(f"[ROUTER] saçma cevap {cevap!r} ({hata!r}), idle'a dönülüyor")
         await animasyon_oynat("idle", kaynak="hata")
         return
+    if _oyun_modu:
+        return  # oyun modunda kedi uyur, beyin kararı oynatılmaz
     simdi = time.monotonic()
     if _son_oynanan is not None and _son_oynanan[0] == cevap and simdi - _son_oynanan[1] < AYNI_KARAR_S:
         return  # aynı karar az önce oynadı (tik işlediyse olay yolu tekrar getirir)
@@ -91,6 +113,10 @@ async def mesaji_isle(mesaj, baglam: BaglamTutucu) -> None:
         label = getattr(mesaj.veri, "label", None)  # eşya adı; eşya olayı değilse None
         simdi = time.time()
         baglam.olay_ekle(olay, simdi, label)  # beyin bir sonraki B1'de bu olayı (ve eşyayı) görür
+        
+        # OYUN MODU: olay hatırlandı ama kedi tepki vermez (kullanıcının oyununu bölmesin)
+        if _oyun_modu:
+            return
 
         # 0) SUSTURMA: "şşş" ya da "dur" -> anında idle, beyne SORMA, bir süre kendiliğinden eylem yok
         if ad in SUSTURAN_OLAYLAR:
