@@ -7,6 +7,8 @@ sadece buraya bak. Simülatörde hızlı denemek için Ayarlar.hizli() kullanıl
 from dataclasses import dataclass, field, replace
 from typing import NamedTuple
 
+from brain.oyun import OyunAlismasi
+
 
 class Tepki(NamedTuple):
     """Bir tepkinin tarifi: hangi duygu, ne şiddette, kaç sn, hangi klip (yoksa None)."""
@@ -191,9 +193,12 @@ class Ayarlar:
 
     # --- Saklambaç (face_covered -> face_uncovered: "ce-ee") ---
     saklambac_en_uzun_s: float = 15.0  # yüz bundan uzun kapalı kalırsa oyun sayılmaz
-    saklambac_tur_araligi_s: float = 30.0  # turlar arası en fazla; aşılırsa sayaç sıfırlanır
     saklambac_cosku_turu: int = 3  # bu turdan sonra kedi coşar
-    saklambac_tur_artis: float = 0.1  # her turda şiddet bu kadar artar
+    # Oyun alışması (brain/oyun.py): turlar 30 sn arayla sayılır, 5. tura kadar coşku artar,
+    # sonra her turda azalır, 10. turdan sonra kedi sıkılır. 30 sn ara verilince oyun yeniden başlar.
+    saklambac_alisma: OyunAlismasi = OyunAlismasi(
+        tur_araligi_s=30.0, tur_artis=0.1, azalma_turu=5, tur_azalis=0.18, en_fazla_tur=10
+    )
     saklambac_kapandi: Tepki = Tepki("curious", 0.6, 4, KLIP_MERAK_2)  # "nereye gitti?"
     saklambac_ce: Tepki = Tepki("playful", 0.7, 4, KLIP_CE_EE)  # "ce-ee!"
     saklambac_cosku: Tepki = Tepki("happy", 0.9, 6, KLIP_CE_EE)  # birkaç tur sonra: aynı klip, daha coşkulu

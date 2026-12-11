@@ -27,6 +27,8 @@ import random
 import threading
 from dataclasses import dataclass, field
 
+from brain import oyun
+from brain.oyun import OyunDurumu
 from contracts import BrainContext, Decision
 
 from brain.ayarlar import VARSAYILAN, Ayarlar, Tepki
@@ -67,8 +69,7 @@ class BeyinDurumu:
     kose_sebebi: str = UZUNTU  # UZUNTU ya da KUSME
     kose_baslangic: float = 0.0
     saklambac_kapali: float | None = None  # yüzün kapandığı an (oyun sürüyorsa)
-    saklambac_tur: int = 0  # art arda kaç "ce-ee" oldu
-    saklambac_son: float | None = None  # son "ce-ee" anı
+    saklambac: OyunDurumu = field(default_factory=OyunDurumu)  # kaçıncı tur, son "ce-ee" ne zaman
     oda_karanlik: bool = False
     oda_zamani: float = 0.0  # oda_karanlik'i belirleyen olayın zamanı (eski olay ezmesin)
     sonraki_ilgi: float | None = None
@@ -137,24 +138,26 @@ def _uzuntu_tepkisi(d: BeyinDurumu, mt: float, ay: Ayarlar) -> tuple[Tepki, str]
     return ay.uzuntu[d.uzuntu_asama], sebepler[d.uzuntu_asama]
 
 
-def _saklambac_tepkisi(d: BeyinDurumu, ad: str, mt: float, ay: Ayarlar) -> tuple[Tepki, str]:
-    # Saklambaç: yüz kapanınca merak, kısa süre sonra açılınca "ce-ee". Art arda turlarda coşku artar.
+def _saklambac_tepkisi(d: BeyinDurumu, ad: str, mt: float, ay: Ayarlar) -> tuple[Tepki, str] | None:
+    # Saklambaç: yüz kapanınca merak, kısa süre sonra açılınca "ce-ee".
+    # Turları ve kedinin ısınıp yorulmasını ortak oyun alışması (brain/oyun.py) hesaplar.
+    alisma = ay.saklambac_alisma
     if ad == "face_covered":
         d.saklambac_kapali = mt
+        if oyun.sikildi(d.saklambac, mt, alisma):
+            return None  # sıkıldı: kapanmaya da bakmıyor
         return ay.saklambac_kapandi, "Yüzünü kapattı: nereye gitti?"
     kapali, d.saklambac_kapali = d.saklambac_kapali, None
     if kapali is None or mt - kapali > ay.saklambac_en_uzun_s:
-        d.saklambac_tur = 0
+        oyun.oyunu_bitir(d.saklambac)
         return ay.saklambac_uzun, "Yüzünü açtı (oyun değil): merakla baktı"
-    if d.saklambac_son is not None and mt - d.saklambac_son <= ay.saklambac_tur_araligi_s:
-        d.saklambac_tur += 1
-    else:
-        d.saklambac_tur = 1
-    d.saklambac_son = mt
-    tur = d.saklambac_tur
+    tur = oyun.tur_say(d.saklambac, mt, alisma)
     temel = ay.saklambac_cosku if tur >= ay.saklambac_cosku_turu else ay.saklambac_ce
-    tepki = temel._replace(siddet=min(1.0, temel.siddet + ay.saklambac_tur_artis * (tur - 1)))
-    return tepki, f"Saklambaç {tur}. tur: ce-ee!"
+    siddet = oyun.oyun_siddeti(temel.siddet, tur, alisma)
+    if siddet is None:
+        return None  # sıkıldı: bu tura tepki yok
+    ek = " (yoruldu)" if oyun.yoruldu(tur, alisma) else "!"
+    return temel._replace(siddet=siddet), f"Saklambaç {tur}. tur: ce-ee{ek}"
 
 
 def _tepki_sec(
@@ -282,7 +285,7 @@ def _olay_isle(
         d.kose_baslangic = mt
         d.kose_bitis = mt + ay.kusme_s
         d.saklambac_kapali = None  # küsünce oyun biter
-        d.saklambac_tur = 0
+        oyun.oyunu_bitir(d.saklambac)
 
     carpan = 1.0
     if ad not in ay.alisma_disi:

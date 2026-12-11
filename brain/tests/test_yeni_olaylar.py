@@ -216,7 +216,7 @@ def test_saklambac_uzun_saklaninca_oyun_sayilmaz():
     b = beyin()
     b.isle(b1(0, [("face_covered", 0)]))
     k = b.isle(b1(VARSAYILAN.saklambac_en_uzun_s + 5, [("face_uncovered", 0)]))
-    assert k.emotion == "curious" and b.durum.saklambac_tur == 0
+    assert k.emotion == "curious" and b.durum.saklambac.tur == 0
 
 
 def test_saklambac_turlar_arasi_uzun_olursa_sayac_sifirlanir():
@@ -229,11 +229,48 @@ def test_saklambac_turlar_arasi_uzun_olursa_sayac_sifirlanir():
 
 
 def test_saklambac_hic_sessiz_kalmaz():
+    # Alışma en yüksekken bile, tur sınırına kadar her tura tepki verir.
     ay = replace(VARSAYILAN, sessiz_taban_olasilik=1.0, sessiz_en_fazla=1.0)
     b = DavranisBeyni(ay, tohum=1)
-    for sn in range(0, 60, 6):
+    for sn in range(0, 6 * ay.saklambac_alisma.en_fazla_tur, 6):
         assert b.isle(b1(sn, [("face_covered", 0)])) is not None
         assert b.isle(b1(sn + 2, [("face_uncovered", 0)])) is not None
+
+
+def test_saklambac_5_turdan_sonra_tepki_azalir():
+    b = beyin()
+    siddetler = []
+    for i in range(VARSAYILAN.saklambac_alisma.en_fazla_tur):
+        b.isle(b1(i * 6, [("face_covered", 0)]))
+        siddetler.append(b.isle(b1(i * 6 + 2, [("face_uncovered", 0)])).intensity)
+    azalma = VARSAYILAN.saklambac_alisma.azalma_turu
+    yorgun = siddetler[azalma - 1:]  # 5. turdan 10. tura
+    assert all(a > s for a, s in zip(yorgun, yorgun[1:])), siddetler  # her tur bir öncekinden az
+    assert siddetler[-1] < 0.3  # 10. turda tepki çok kısık
+
+
+def test_saklambac_belli_turdan_sonra_sikilir():
+    b = beyin()
+    sinir = VARSAYILAN.saklambac_alisma.en_fazla_tur
+    for i in range(sinir):
+        assert b.isle(b1(i * 6, [("face_covered", 0)])) is not None
+        assert b.isle(b1(i * 6 + 2, [("face_uncovered", 0)])) is not None
+    # Sınırdan sonra: ne kapatmaya ne açmaya tepki
+    for i in range(sinir, sinir + 3):
+        assert b.isle(b1(i * 6, [("face_covered", 0)])) is None
+        assert b.isle(b1(i * 6 + 2, [("face_uncovered", 0)])) is None
+
+
+def test_saklambac_ara_verince_yeniden_baslar():
+    b = beyin()
+    sinir = VARSAYILAN.saklambac_alisma.en_fazla_tur
+    for i in range(sinir + 2):
+        b.isle(b1(i * 6, [("face_covered", 0)]))
+        b.isle(b1(i * 6 + 2, [("face_uncovered", 0)]))
+    sonra = (sinir + 2) * 6 + 60  # 30 sn'den uzun ara
+    assert b.isle(b1(sonra, [("face_covered", 0)])) is not None
+    k = b.isle(b1(sonra + 2, [("face_uncovered", 0)]))
+    assert "1. tur" in k.reason
 
 
 # ---------------------------------------------------------------- dur / şşş
