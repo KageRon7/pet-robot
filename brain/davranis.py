@@ -28,7 +28,7 @@ import random
 import threading
 from dataclasses import dataclass, field
 
-from brain import bag, oyun
+from brain import bag, oyun, uyku_karakteri
 from brain.hafiza import BellekKapi, Defter, HafizaKapisi, varsayilan_kapi
 from brain.oyun import OyunDurumu
 from contracts import BrainContext, Decision
@@ -78,6 +78,13 @@ class BeyinDurumu:
     sonraki_kendi: float | None = None
     son_olay_karari: Decision | None = None
     son_olay_karar_zamani: float = 0.0
+    # Şekerleme: kullanıcı masadayken kedi arada kendiliğinden uyur (toplam vaktin ~1/3'ü).
+    sekerleme: bool = False  # şu anki uyku bir şekerleme mi? (sıradan uykuda False)
+    uyku_en_erken: float = 0.0  # şekerlemede bu zamandan önce hiçbir şey kediyi uyandırmaz
+    uyku_bitis: float = 0.0  # şekerlemenin planlanan bitişi
+    uyanik_sure: float = 0.0  # son şekerlemeden beri kullanıcı masadayken uyanık geçen süre (sn)
+    sekerleme_esigi: float | None = None  # uyanık süre bunu geçince şekerleme başlar (rastgele)
+    ilgi_sayisi: int = 0  # son şekerlemeden beri kedinin tepki verdiği iyi olay sayısı (uyku karakteri için)
 
 
 # --------------------------------------------------------------------------- yardımcılar
@@ -110,6 +117,7 @@ def _bastan_kur(d: BeyinDurumu, t: float, rng: random.Random, ay: Ayarlar) -> No
     d.son_zaman = t
     d.son_yeni_olay = t
     d.sonraki_kendi = t + _aralik(rng, ay.kendi_eylem_aralik_s)
+    d.sekerleme_esigi = None  # adim() kedinin uykuculuğuna göre yeniden çeker
 
 
 def _sondur(d: BeyinDurumu, dt: float, ay: Ayarlar) -> None:
@@ -250,6 +258,9 @@ def _olay_isle(
     if not taze:
         return None  # eski olay: tepki yok
 
+    if d.sekerleme and mt < d.uyku_en_erken:
+        return None  # şekerlemenin en kısa süresi dolmadı: kedi uyuyor, tepki de EXP de yok
+
     koseden = d.basamak == KOSE
     if koseden and not _koseden_cikabilir(d, ad, mt, ay):
         return None  # köşedeyken diğer olaylar yok sayılır
@@ -264,6 +275,8 @@ def _olay_isle(
         if d.kullanici_var:
             d.sonraki_ilgi = mt + _aralik(rng, ay.ilgi_isteme_aralik_s)
     if d.basamak in (UYKU, SIKILMA):
+        if d.sekerleme:
+            _sekerlemeyi_bitir(d)
         d.basamak = DINLENME
         d.sonraki_kendi = mt + _aralik(rng, ay.kendi_eylem_aralik_s)
         if d.kullanici_var:
@@ -309,6 +322,8 @@ def _olay_isle(
             return None
 
     siddet = tepki.siddet * carpan * (1.0 + ay.ruh_siddet_etkisi * d.ruh_hali)
+    if onceki_basamak != UYKU and ay.ruh_etkisi.get(ad, 0.0) > 0:
+        d.ilgi_sayisi += 1  # kullanıcı ilgilendi: kedi uyanıkken iyi bir olaya tepki verdi
     if defter is not None and onceki_basamak != UYKU:
         # Uyuyan kedi EXP kazanmaz: onu uyandıran olay da EXP getirmez.
         # EXP = şiddet × yön. Şiddet seviye etkisinden önceki hali (ileride seviye davranışı
@@ -321,14 +336,62 @@ def _olay_isle(
     return karar
 
 
+# --------------------------------------------------------------------------- şekerleme
+
+
+def _uykuculuk(defter: Defter | None, ay: Ayarlar) -> float:
+    # Defter varsa kedinin uykuculuğunu, yoksa başlangıç değerini (dengeli) döner.
+    return defter.uykuculuk if defter is not None else ay.baslangic_uykuculuk
+
+
+def _sekerleme_baslat(d: BeyinDurumu, t: float, ay: Ayarlar, defter: Defter | None = None) -> Decision | None:
+    # Kullanıcı masadayken yeterince uyanık kaldıysa kediyi şekerlemeye yatırır.
+    # Önce uykuculuk bu dönemdeki ilgiye göre biraz kayar (çok ilgi: az uyku, az ilgi: çok uyku).
+    # Uyku süresi = uyanık süre × oran (dengeli kedide 0.5: toplam vaktin ~1/3'ü), en az/en çok sınırlı.
+    if not ay.sekerleme_acik or not d.kullanici_var or d.basamak not in (DINLENME, ILGILENME, SIKILMA):
+        return None
+    if d.sekerleme_esigi is None or d.uyanik_sure < d.sekerleme_esigi:
+        return None
+    uykuculuk, hafiza_sebebi = uyku_karakteri.uykuculugu_guncelle(
+        _uykuculuk(defter, ay), d.ilgi_sayisi, d.uyanik_sure, ay
+    )
+    if defter is not None:
+        defter.uykuculuk = uykuculuk
+    p = uyku_karakteri.profil(uykuculuk, ay)
+    sure = _sinirla(d.uyanik_sure * p.oran, p.en_az_s, p.en_cok_s)
+    d.basamak = UYKU
+    d.sekerleme = True
+    d.uyku_en_erken = t + p.en_az_s
+    d.uyku_bitis = t + sure
+    d.uyanik_sure = 0.0
+    d.ilgi_sayisi = 0
+    tepki = ay.sekerleme_tepkisi._replace(sure_s=round(sure))
+    sebep = f"Şekerleme: yaklaşık {round(sure / 60)} dk uyuyacak"
+    if hafiza_sebebi:
+        sebep += f" (hafızadan: {hafiza_sebebi})"
+    return _karar_yap(tepki, tepki.siddet, sebep)
+
+
+def _sekerlemeyi_bitir(d: BeyinDurumu) -> None:
+    # Şekerleme bilgilerini temizler (kedi uyanınca). Sonraki eşiği adim() yeniden çeker.
+    d.sekerleme = False
+    d.sekerleme_esigi = None
+
+
 # --------------------------------------------------------------------------- zamana bağlı davranışlar
 
 
-def _zamana_bagli(d: BeyinDurumu, t: float, rng: random.Random, ay: Ayarlar) -> Decision | None:
+def _zamana_bagli(
+    d: BeyinDurumu, t: float, rng: random.Random, ay: Ayarlar, defter: Defter | None = None
+) -> Decision | None:
     # Yeni olay yokken: uyku, sıkılma, ilgi isteme ve kendiliğinden küçük eylemler.
     if d.basamak == KOSE:
         return None  # köşedeyken sıkılma, uyku, ilgi isteme ve kendi eylemi yok
     gecen = t - d.son_yeni_olay
+
+    sekerleme_karari = _sekerleme_baslat(d, t, ay, defter)
+    if sekerleme_karari is not None:
+        return sekerleme_karari
 
     uyku_esigi = ay.karanlik_uyku_s if d.oda_karanlik else ay.uyku_s
     if d.basamak in (DINLENME, ILGILENME, SIKILMA) and gecen >= uyku_esigi:
@@ -351,6 +414,7 @@ def _zamana_bagli(d: BeyinDurumu, t: float, rng: random.Random, ay: Ayarlar) -> 
     if (
         d.kullanici_var
         and d.basamak in (DINLENME, SIKILMA, UYKU)
+        and not d.sekerleme  # şekerlemedeki kedi ilgi istemek için uyanmaz
         and d.sonraki_ilgi is not None
         and t >= d.sonraki_ilgi
     ):
@@ -402,6 +466,25 @@ def adim(
         d.kullanici_var = True
         d.sonraki_ilgi = t + _aralik(rng, ay.ilgi_isteme_aralik_s)
 
+    # Şekerleme sayacı: kullanıcı masadayken uyanık geçen süreyi biriktir.
+    # Uzun bir boşluk (program donduysa) tek seferde fazla saymasın diye dt sınırlanır.
+    if d.kullanici_var and d.basamak != UYKU:
+        d.uyanik_sure += min(dt, ay.sekerleme_en_fazla_adim_s)
+    if d.sekerleme_esigi is None:
+        # Ne kadar uyanık kalınca uyuyacağı kedinin uykuculuğuna bağlı (rastgele, aralık içinde).
+        d.sekerleme_esigi = _aralik(rng, uyku_karakteri.profil(_uykuculuk(defter, ay), ay).aralik_s)
+
+    # Şekerlemenin planlanan süresi dolduysa kedi yavaşça uyanır.
+    sekerlemeden_uyandi = d.sekerleme and t >= d.uyku_bitis
+    if sekerlemeden_uyandi:
+        _sekerlemeyi_bitir(d)
+        d.sekerleme_esigi = _aralik(rng, uyku_karakteri.profil(_uykuculuk(defter, ay), ay).aralik_s)
+        d.basamak = DINLENME
+        d.son_yeni_olay = t
+        d.sonraki_kendi = t + _aralik(rng, ay.kendi_eylem_aralik_s)
+        if d.kullanici_var:
+            d.sonraki_ilgi = t + _aralik(rng, ay.ilgi_isteme_aralik_s)
+
     # Köşede 10 dk dolduysa kedi çıkar (tik gelmese de ilk çağrıda fark edilir).
     koseden_cikti = d.basamak == KOSE and t >= d.kose_bitis
     kusten_cikti = koseden_cikti and d.kose_sebebi == KUSME
@@ -441,12 +524,15 @@ def adim(
             karar = k  # aynı anda birden çok olay gelirse en yenisi kazanır
     if taze_var:
         return karar  # yeni olay varsa zamana bağlı davranışlar bu çağrıda beklesin
+    if sekerlemeden_uyandi:
+        tepki = ay.sekerleme_uyanma_tepkisi
+        return _karar_yap(tepki, tepki.siddet, "Şekerleme bitti: yavaşça uyandı")
     if kusten_cikti:
         return _karar_yap(ay.kusme_bitis_tepkisi, ay.kusme_bitis_tepkisi.siddet, "Küslüğü geçti: köşeden çıktı")
     if koseden_cikti:
         return _karar_yap(ay.kose_cikis_tepkisi, ay.kose_cikis_tepkisi.siddet, "Köşeden çıktı: yeniden meraklı")
 
-    karar = _zamana_bagli(d, t, rng, ay)
+    karar = _zamana_bagli(d, t, rng, ay, defter)
     if (
         karar is None
         and not tik
@@ -558,4 +644,8 @@ def sifirla(ayarlar: Ayarlar | None = None, tohum: int | None = None, kapi: Hafi
 def bag_durumu() -> dict:
     """Bağ sayfası için beynin bildiği EXP ve seviye. Ekran sadece bunu gösterir, kendisi hesaplamaz."""
     defter = _beyin.defter
-    return {"exp": defter.exp, "seviye": defter.seviye}
+    return {
+        "exp": defter.exp,
+        "seviye": defter.seviye,
+        "uyku_karakteri": uyku_karakteri.karakter_adi(defter.uykuculuk),
+    }

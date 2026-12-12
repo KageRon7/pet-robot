@@ -39,6 +39,8 @@ class Defter:
     # Olay adı (eşyalarda "olay:eşya") -> o olayın en son EXP verdiği an (Unix zamanı, sn).
     # "Aynı iyi olay dakikada bir" kuralı için saklanır; program yeniden açılınca kural atlatılmasın.
     son_exp_zamani: dict[str, float] = field(default_factory=dict)
+    # Uyku karakteri: 0 hareketli ... 1 uykucu. Kullanıcının ilgisiyle yavaşça değişir.
+    uykuculuk: float = 0.5
 
 
 # --------------------------------------------------------------------------- doğrulama
@@ -59,7 +61,13 @@ def sozlukten_defter(veri: object) -> Defter | None:
     if not _sayi_mi(exp) or not isinstance(seviye, str) or not isinstance(zamanlar, dict):
         return None
     temiz = {str(k): float(v) for k, v in zamanlar.items() if isinstance(k, str) and _sayi_mi(v)}
-    return Defter(surum=DEFTER_SURUMU, exp=float(exp), seviye=seviye, son_exp_zamani=temiz)
+    uykuculuk = veri.get("uykuculuk", 0.5)  # eski defterde yoksa dengeli
+    if not _sayi_mi(uykuculuk):
+        uykuculuk = 0.5
+    uykuculuk = max(0.0, min(1.0, float(uykuculuk)))
+    return Defter(
+        surum=DEFTER_SURUMU, exp=float(exp), seviye=seviye, son_exp_zamani=temiz, uykuculuk=uykuculuk
+    )
 
 
 def defter_sozluk(defter: Defter) -> dict:

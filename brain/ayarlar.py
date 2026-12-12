@@ -42,6 +42,8 @@ KLIP_OYUN_KOLU = "oyun_koluna_heyecanla_bakma"
 KLIP_CE_EE = "saklambacta_ce_ee"
 KLIP_SUSMA = "sss_e_kulak_indirip_susma"
 KLIP_KUSUP_ARKASINI_DONME = "orta_parmaga_kusup_arkasini_donme"
+KLIP_DERIN_UYKU = "derin_uyku"  # dosya: derın_uyku.json
+KLIP_YAVAS_UYANMA = "yavas_uyanma"
 
 
 def _varsayilan_tepkiler() -> dict[str, Tepki]:
@@ -223,6 +225,27 @@ class Ayarlar:
     kendi_eylem_aralik_s: tuple[float, float] = (60.0, 180.0)
     tekrar_karar_s: float = 3.0  # aynı olay için ikinci çağrıda aynı karar döner
 
+    # --- Şekerleme: kullanıcı masadayken kedi arada kendiliğinden uyur ---
+    sekerleme_acik: bool = True
+    # Kullanıcı masadayken bu kadar uyanık kalınca (rastgele) şekerleme başlar.
+    sekerleme_aralik_s: tuple[float, float] = (1800.0, 3600.0)  # 30-60 dk
+    # Uyku süresi = uyanık süre × oran. 0.5 → toplam vaktin üçte biri uykuda geçer.
+    sekerleme_orani: float = 0.5
+    sekerleme_en_az_s: float = 600.0  # en az 10 dk uyur; bu sürede hiçbir şey uyandırmaz
+    sekerleme_en_cok_s: float = 2400.0  # en çok 40 dk
+    sekerleme_en_fazla_adim_s: float = 60.0  # uyanık süre sayılırken tek çağrıda en fazla bu kadar eklenir
+    sekerleme_tepkisi: Tepki = Tepki("sleepy", 0.4, 600, KLIP_DERIN_UYKU)  # süre her seferinde hesaplanır
+    sekerleme_uyanma_tepkisi: Tepki = Tepki("sleepy", 0.4, 5, KLIP_YAVAS_UYANMA)
+
+    # --- Uyku karakteri (brain/uyku_karakteri.py): kullanıcının ilgisiyle şekillenir ---
+    # Yukarıdaki sekerleme_* değerleri "dengeli" kedi (uykuculuk 0.5) içindir. Uçlar bunlarla çarpılır:
+    # (uyanık kalma aralığı, uyku oranı, en az süre, en çok süre)
+    hareketli_carpanlar: tuple[float, float, float, float] = (1.5, 0.5, 0.5, 0.5)  # toplamın ~%20'si uyku
+    uykucu_carpanlar: tuple[float, float, float, float] = (0.67, 1.64, 1.5, 1.5)  # toplamın ~%45'i uyku
+    baslangic_uykuculuk: float = 0.5  # her kedi dengeli başlar
+    ilgi_hedef_saatlik: float = 6.0  # saatte bu kadar ilgi "normal": uykuculuk değişmez
+    uykuculuk_adim: float = 0.03  # her şekerlemede en fazla bu kadar kayar (birkaç günde belirginleşir)
+
     # --- Bağ (EXP) ve seviye (brain/bag.py) ---
     exp_tekrar_s: float = 60.0  # aynı iyi olay bu sürede en fazla bir kez EXP verir
     baslangic_exp: float = 30.0  # sıfırdan başlayan kedi "Tanıdık" seviyesinde başlar
@@ -276,6 +299,9 @@ class Ayarlar:
             karanlik_uyku_s=15.0,
             dur_sessizlik_s=10.0,
             sus_sessizlik_s=30.0,
+            sekerleme_aralik_s=(120.0, 240.0),
+            sekerleme_en_az_s=30.0,
+            sekerleme_en_cok_s=120.0,
         )
 
 

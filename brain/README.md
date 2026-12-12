@@ -21,7 +21,29 @@ Kedinin hangi duyguyu yaşayacağına karar veren kısım. Girdisi Sözleşme B1
 | `tests/test_claude_beyin.py` | Claude beyninin testleri. Sahte Claude ile çalışır, anahtar gerekmez. |
 | `hafiza.py` | Hafıza kapısı: kedinin defterini `yukle()` ile açar, `kaydet()` ile yazar. Şimdilik bellek (`BellekKapi`) ya da JSON dosyası (`JsonKapi`); SQLite gelince sadece kapının arkası değişir. |
 | `bag.py` | Bağ (EXP) ve seviye hesabı. EXP = şiddet × yön; aynı iyi olay dakikada bir; kötü olay EXP düşürmez. |
-| `tests/test_hafiza.py`, `tests/test_bag.py` | Hafıza kapısı ve EXP testleri. |
+| `uyku_karakteri.py` | Kedinin uykuculuğu: kullanıcının ilgisiyle şekillenir, şekerleme sürelerini belirler. |
+| `tests/test_hafiza.py`, `tests/test_bag.py`, `tests/test_sekerleme.py` | Hafıza kapısı, EXP ve şekerleme testleri. |
+
+## Şekerleme
+
+Kullanıcı masadayken kedi arada kendiliğinden uyur. Uyanık geçen süre rastgele bir eşiği (30–60 dk) geçince şekerleme başlar. Uyku süresi uyanık sürenin yarısı kadar, en az 10 dk, en çok 40 dk; böylece kullanıcının bilgisayarda geçirdiği vaktin yaklaşık üçte biri uykuda geçer. Klip `derin_uyku`, uyanış `yavas_uyanma`.
+
+- İlk 10 dk hiçbir olay kediyi uyandırmaz. Sonrasında bir olay uyandırabilir; süre dolunca kendiliğinden yavaşça uyanır.
+- Uyuyan kedi EXP kazanmaz; onu uyandıran olay da EXP getirmez.
+- Şekerlemedeki kedi ilgi istemek için uyanmaz. Kullanıcı masada değilken sayaç işlemez.
+- Ayarlar `ayarlar.py` içinde `sekerleme_*` alanlarında; `sekerleme_acik=False` ile kapatılır.
+
+### Uyku karakteri
+
+Zar yok, kullanıcı seçmiyor: her kedi "dengeli" (uykuculuk 0.5) başlar ve kullanıcının ilgisiyle şekillenir. Kedi uyanıkken tepki verdiği her iyi olay (gülümseme, el sallama...) bir ilgi sayılır. Her şekerlemenin başında son uyanık döneme bakılır: saatte 6'dan fazla ilgi gördüyse uykuculuk biraz düşer, azsa biraz artar (her seferinde en fazla 0.03). Uykuculuk deftere yazılır, kapanıp açılınca hatırlanır.
+
+| Uykuculuk | Uyku (toplam vaktin) | Uyanık kalma | Şekerleme |
+|---|---|---|---|
+| 0, hareketli | ~%20 | 45–90 dk | 5–20 dk |
+| 0.5, dengeli | ~%33 | 30–60 dk | 10–40 dk |
+| 1, uykucu | ~%45 | 20–40 dk | 15–60 dk |
+
+Karar değiştiyse sebep satırına yazılır: `Şekerleme: yaklaşık 25 dk uyuyacak (hafızadan: az ilgi gördü, uykucu oluyor)`. Bağ sayfası `bag_durumu()["uyku_karakteri"]` ile sayıyı değil "hareketli / dengeli / uykucu" adını gösterir.
 
 ## Hafıza ve bağ (EXP)
 
