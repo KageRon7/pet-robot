@@ -8,7 +8,7 @@ from enum import StrEnum
 from pydantic import BaseModel, ConfigDict
 
 # Arayüz Sözleşmeleri dokümanının sürümü. Doküman değişince burası da değişir.
-CONTRACT_VERSION = "0.2"
+CONTRACT_VERSION = "0.3"  # 0.3 (12 Aralık): H defter sözleşmesi
 
 
 class EventType(StrEnum):

@@ -1,4 +1,4 @@
-"""Modüller arası mesajların Pydantic modelleri (Arayüz Sözleşmeleri v0.2).
+"""Modüller arası mesajların Pydantic modelleri (Arayüz Sözleşmeleri v0.3).
 
 Kullanım:
     from contracts import PerceptionEvent, EventType
@@ -20,6 +20,7 @@ from .motion import (
     clip_id,
     ear_to_deg,
 )
+from .hafiza import DEFTER_SURUMU, Aliskanlik, Defter, DefterDeposu, GunlukNotu
 from .perception import MIN_EVENT_CONFIDENCE, FaceTrack, PerceptionEvent
 
 __all__ = [
@@ -49,4 +50,9 @@ __all__ = [
     "EAR_NEUTRAL",
     "clip_id",
     "ear_to_deg",
+    "DEFTER_SURUMU",
+    "Defter",
+    "Aliskanlik",
+    "GunlukNotu",
+    "DefterDeposu",
 ]
