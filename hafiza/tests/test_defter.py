@@ -1,21 +1,25 @@
-# SqliteDefter testleri: kaydet/yükle, bozuk dosya, yarım yazma, sayfalar.
+# SqliteDefter testleri: gidiş-dönüş, bozuk dosya, yarım yazma, günlük sayfası.
 import sqlite3
-from datetime import datetime, timedelta, timezone
 
-from hafiza import Aliskanlik, Defter, GunlukNotu, SqliteDefter
-from hafiza.sayfalar import bag_metni, gunluk_metni
+from contracts import Aliskanlik, Defter, GunlukNotu
+from hafiza import SqliteDefter
+from hafiza.sayfalar import gunluk_metni
 
-T = datetime(2026, 12, 12, 12, 0, tzinfo=timezone.utc)
+T = 1765540000.25  # Unix saniyesi
 
 
-# Testlerde kullanılan dolu bir defter.
+# Testlerde kullanılan dolu bir defter (günlüksüz).
 def ornek() -> Defter:
     return Defter(
-        exp=40,
-        seviye=2,
-        son_exp_zamani={"smile": T},
-        aliskanliklar=[Aliskanlik("yawn", "esneme_taklidi", 3, 5, T)],
-        ayarlar={"ses": False, "ad": "Pamuk", "hiz": 1.5},
+        exp=12.5,
+        seviye="Arkadaş",
+        son_exp_zamani={"smile": T, "object_shown:cup": T + 0.125},
+        uykuculuk=0.537,
+        aliskanliklar=[  # bilerek alfabetik değil: sıra da korunmalı
+            Aliskanlik(durum="yawn", tepki="sleepy", ise_yarama=3, deneme=5, son_zaman=T),
+            Aliskanlik(durum="sad", tepki="playful", ise_yarama=0, deneme=1, son_zaman=T + 0.1),
+        ],
+        ayarlar={"ses": False, "tema": "gece", "hiz": 1.0, "sayi": 3},
     )
 
 
@@ -30,18 +34,15 @@ def test_dosya_yoksa_none(tmp_path):
     assert not (tmp_path / "kedi.db").exists()
 
 
-# Yazılan her şey yeni bir oturumda aynen geri gelir.
-def test_kaydet_yukle(tmp_path):
-    assert arsiv(tmp_path).kaydet(ornek())
-    assert arsiv(tmp_path).yukle() == ornek()
-
-
-# Saat dilimli zaman UTC olarak geri döner.
-def test_zaman_utc(tmp_path):
-    defter = Defter(son_exp_zamani={"smile": T.astimezone(timezone(timedelta(hours=3)))})
-    arsiv(tmp_path).kaydet(defter)
-    zaman = arsiv(tmp_path).yukle().son_exp_zamani["smile"]
-    assert zaman == T and zaman.utcoffset() == timedelta(0)
+# Kaydedilen defter, notlarıyla birlikte, yeni oturumda birebir aynı çıkar.
+def test_gidis_donus_birebir(tmp_path):
+    d = ornek()
+    notlar = [GunlukNotu(zaman=T, metin="Bugün bana el salladı", sebep="hand_wave")]
+    assert arsiv(tmp_path).kaydet(d)
+    assert arsiv(tmp_path).not_ekle(notlar[0])
+    geri = arsiv(tmp_path).yukle()
+    assert geri == d.model_copy(update={"gunluk": notlar})
+    assert geri.to_json() == d.model_copy(update={"gunluk": notlar}).to_json()  # türler de aynı (1.0 ile 1 ayrı)
 
 
 # kaydet günlüğe dokunmaz; yukle son 100 notu eskiden yeniye getirir.
@@ -49,7 +50,7 @@ def test_gunluk_son_100(tmp_path):
     a = arsiv(tmp_path)
     a.kaydet(ornek())
     for i in range(105):
-        assert a.not_ekle(GunlukNotu(T + timedelta(minutes=i), f"not {i}", "smile"))
+        assert a.not_ekle(GunlukNotu(zaman=T + i, metin=f"not {i}", sebep="smile"))
     a.kaydet(ornek())
     notlar = a.yukle().gunluk
     assert len(notlar) == 100
@@ -58,8 +59,7 @@ def test_gunluk_son_100(tmp_path):
 
 # Bozuk dosya: None döner, eski dosya silinmez, yenisi yazılabilir.
 def test_bozuk_dosya(tmp_path):
-    yol = tmp_path / "kedi.db"
-    yol.write_bytes(b"bu bir veritabani degil" * 100)
+    (tmp_path / "kedi.db").write_bytes(b"bu bir veritabani degil" * 100)
     a = arsiv(tmp_path)
     assert a.yukle() is None
     assert len(list(tmp_path.glob("kedi.bozuk-*.db"))) == 1
@@ -84,12 +84,23 @@ def test_surum_farkli(tmp_path):
     assert len(list(tmp_path.glob("kedi.bozuk-*.db"))) == 1
 
 
+# Sürüm numarası aynı ama sütunlar farklıysa da dosya kenara alınır.
+def test_sutunlar_farkli(tmp_path):
+    a = arsiv(tmp_path)
+    a.kaydet(ornek())
+    db = sqlite3.connect(a.yol)
+    db.execute("ALTER TABLE bag DROP COLUMN uykuculuk")
+    db.close()
+    assert a.yukle() is None
+    assert len(list(tmp_path.glob("kedi.bozuk-*.db"))) == 1
+
+
 # Yazmanın ortasında hata olursa eski kayıt aynen kalır.
 def test_yazma_ya_hep_ya_hic(tmp_path):
     a = arsiv(tmp_path)
     a.kaydet(ornek())
     yeni = ornek()
-    yeni.exp = 999
+    yeni.exp = 999.0
     yeni.aliskanliklar = yeni.aliskanliklar * 2  # aynı anahtar iki kez: veritabanı reddeder
     assert not a.kaydet(yeni)
     assert a.yukle() == ornek()
@@ -116,12 +127,12 @@ def test_salt_okunur(tmp_path):
     assert yol.read_bytes() == b"bozuk" * 100
 
 
-# Sayfalar beynin verdiği sayıları aynen gösterir.
-def test_sayfalar(tmp_path):
+# Günlük sayfası notu gösterir; puan ve seviye göstermez.
+def test_gunluk_sayfasi(tmp_path):
     a = arsiv(tmp_path)
     a.kaydet(ornek())
-    a.not_ekle(GunlukNotu(T, "Bugün güldü", "smile"))
-    defter = a.yukle()
-    assert "Seviye: 2" in bag_metni(defter) and "3 / 5" in bag_metni(defter)
-    assert "Bugün güldü  (smile)" in gunluk_metni(defter)
-    assert bag_metni(None) and gunluk_metni(None)
+    a.not_ekle(GunlukNotu(zaman=T, metin="Bugün güldü", sebep="smile"))
+    metin = gunluk_metni(a.yukle())
+    assert "Bugün güldü  (smile)" in metin
+    assert "12.5" not in metin and "Arkadaş" not in metin
+    assert gunluk_metni(None) == "Henüz not yok."

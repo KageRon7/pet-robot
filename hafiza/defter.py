@@ -1,13 +1,14 @@
 """Kedinin kalıcı defteri (SQLite).
 
 Beyin hesaplar, bu dosya sadece saklar. Burada puan, seviye ya da sayaç hesabı YOKTUR.
-Deftere görüntü girmez: ikili veri sütunu yok, metinler kısa ve kontrol edilerek yazılır.
+Defterin biçimi sözleşme H'dedir (contracts/hafiza.py): Defter, Aliskanlik, GunlukNotu oradan gelir.
+Deftere görüntü girmez: ikili veri sütunu yok, metinler sözleşmenin kontrolünden geçer.
 
 Kullanım:
     arsiv = SqliteDefter()
     defter = arsiv.yukle()      # None ise kedi sıfırdan başlar
     arsiv.kaydet(defter)        # günlük HARİÇ her şeyi yazar
-    arsiv.not_ekle(GunlukNotu(zaman, "Bugün güldü", "smile"))
+    arsiv.not_ekle(GunlukNotu(zaman=time.time(), metin="Bugün güldü", sebep="smile"))
 
 Fonksiyonlar senkrondur. Döngüyü bekletmek istemezsen:
     await asyncio.to_thread(arsiv.kaydet, defter)
@@ -17,120 +18,54 @@ from __future__ import annotations
 
 import json
 import logging
-import math
-import re
 import sqlite3
 from contextlib import contextmanager
-from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
 
+from contracts.hafiza import (
+    AD_SINIRI,
+    DEFTER_SURUMU,
+    GUNLUK_SINIRI,
+    METIN_SINIRI,
+    SEBEP_SINIRI,
+    SEVIYE_SINIRI,
+    Aliskanlik,
+    Defter,
+    GunlukNotu,
+)
+
 log = logging.getLogger(__name__)
 
-SURUM = 1
-GUNLUK_SINIRI = 100  # yukle() en fazla bu kadar not getirir
-METIN_SINIRI = 500
-SEBEP_SINIRI = 200
-AD_SINIRI = 80
 BEKLEME_S = 1.0  # dosya başka yerde kilitliyse en fazla bu kadar beklenir
 VARSAYILAN_YOL = Path(__file__).resolve().parent.parent / "veri" / "kedi_defteri.db"  # veri/ git'e girmez
 
-# 64 ve daha uzun, boşluksuz harf-rakam dizisi normal cümlede olmaz; kodlanmış dosyaya benzer.
-KODLANMIS_VERI = re.compile(r"[A-Za-z0-9+/=_\-]{64,}")
-
 SEMA = (
-    "CREATE TABLE bag (id INTEGER PRIMARY KEY CHECK (id = 1), exp INTEGER NOT NULL, seviye INTEGER NOT NULL) STRICT",
-    f"CREATE TABLE son_exp_zamani (olay TEXT PRIMARY KEY CHECK (length(olay) <= {AD_SINIRI}), zaman TEXT NOT NULL) STRICT",
+    f"""CREATE TABLE bag (id INTEGER PRIMARY KEY CHECK (id = 1), exp REAL NOT NULL,
+        seviye TEXT NOT NULL CHECK (length(seviye) <= {SEVIYE_SINIRI}), uykuculuk REAL NOT NULL) STRICT""",
+    f"CREATE TABLE son_exp_zamani (olay TEXT PRIMARY KEY CHECK (length(olay) <= {AD_SINIRI}), zaman REAL NOT NULL) STRICT",
     f"""CREATE TABLE aliskanlik (
         durum TEXT NOT NULL CHECK (length(durum) <= {AD_SINIRI}),
         tepki TEXT NOT NULL CHECK (length(tepki) <= {AD_SINIRI}),
-        ise_yarama INTEGER NOT NULL, deneme INTEGER NOT NULL, son_zaman TEXT NOT NULL,
+        ise_yarama INTEGER NOT NULL, deneme INTEGER NOT NULL, son_zaman REAL NOT NULL,
         PRIMARY KEY (durum, tepki)) STRICT""",
-    f"""CREATE TABLE gunluk (id INTEGER PRIMARY KEY, zaman TEXT NOT NULL,
+    f"""CREATE TABLE gunluk (id INTEGER PRIMARY KEY, zaman REAL NOT NULL,
         metin TEXT NOT NULL CHECK (length(metin) <= {METIN_SINIRI}),
         sebep TEXT NOT NULL CHECK (length(sebep) <= {SEBEP_SINIRI})) STRICT""",
     f"""CREATE TABLE ayar (anahtar TEXT PRIMARY KEY CHECK (length(anahtar) <= {AD_SINIRI}),
         deger TEXT NOT NULL CHECK (length(deger) <= {METIN_SINIRI})) STRICT""",
 )
-TABLOLAR = {"bag", "son_exp_zamani", "aliskanlik", "gunluk", "ayar"}
-
-
-@dataclass
-class Aliskanlik:
-    """Bir durumda bir tepkinin kaç kez denendiği ve kaç kez işe yaradığı (sayıları beyin verir)."""
-
-    durum: str
-    tepki: str
-    ise_yarama: int
-    deneme: int
-    son_zaman: datetime
-
-
-@dataclass
-class GunlukNotu:
-    """Günlükteki tek satır."""
-
-    zaman: datetime
-    metin: str
-    sebep: str = ""
-
-
-@dataclass
-class Defter:
-    """Kedinin açılışta geri alacağı her şey."""
-
-    exp: int = 0
-    seviye: int = 0
-    son_exp_zamani: dict[str, datetime] = field(default_factory=dict)
-    aliskanliklar: list[Aliskanlik] = field(default_factory=list)
-    gunluk: list[GunlukNotu] = field(default_factory=list)  # eskiden yeniye
-    ayarlar: dict[str, str | int | float | bool] = field(default_factory=dict)
-    surum: int = SURUM
+SUTUNLAR = {  # açılışta dosyanın bu yapıda olduğu kontrol edilir
+    "bag": {"id": "INTEGER", "exp": "REAL", "seviye": "TEXT", "uykuculuk": "REAL"},
+    "son_exp_zamani": {"olay": "TEXT", "zaman": "REAL"},
+    "aliskanlik": {"durum": "TEXT", "tepki": "TEXT", "ise_yarama": "INTEGER", "deneme": "INTEGER", "son_zaman": "REAL"},
+    "gunluk": {"id": "INTEGER", "zaman": "REAL", "metin": "TEXT", "sebep": "TEXT"},
+    "ayar": {"anahtar": "TEXT", "deger": "TEXT"},
+}
 
 
 class _BozukDefter(Exception):
     """Dosya okunuyor ama içi beklediğimiz gibi değil."""
-
-
-# Metni kontrol eder: kısa, düz yazı olmalı. Hata mesajına metnin kendisi yazılmaz.
-def _metin(deger: object, sinir: int) -> str:
-    if not isinstance(deger, str):
-        raise ValueError("metin bekleniyordu")
-    if len(deger) > sinir:
-        raise ValueError(f"metin {sinir} karakterden uzun")
-    if any(ord(c) < 32 and c not in "\n\t" for c in deger):
-        raise ValueError("metinde ikili veri var")
-    if "data:image" in deger.lower() or KODLANMIS_VERI.search(deger):
-        raise ValueError("metin kodlanmış dosyaya benziyor")
-    return deger
-
-
-# Sayının sıfır ya da pozitif tam sayı olduğunu kontrol eder.
-def _sayi(deger: object) -> int:
-    if isinstance(deger, bool) or not isinstance(deger, int) or not 0 <= deger < 2**63:
-        raise ValueError("sıfır ya da pozitif tam sayı bekleniyordu")
-    return deger
-
-
-# Zamanı UTC metnine çevirir. Saat dilimi yazmayan zaman, bilgisayarın yerel saati sayılır.
-def _zaman_yaz(zaman: datetime) -> str:
-    if not isinstance(zaman, datetime):
-        raise ValueError("datetime bekleniyordu")
-    return zaman.astimezone(timezone.utc).isoformat()
-
-
-# Defterdeki metni tekrar UTC datetime yapar.
-def _zaman_oku(metin: str) -> datetime:
-    return datetime.fromisoformat(metin).astimezone(timezone.utc)
-
-
-# Ayar değerini kontrol edip JSON metnine çevirir (sadece metin, sayı, doğru/yanlış).
-def _ayar_yaz(deger: object) -> str:
-    if isinstance(deger, str):
-        _metin(deger, METIN_SINIRI)
-    elif not isinstance(deger, (bool, int, float)) or (isinstance(deger, float) and not math.isfinite(deger)):
-        raise ValueError("ayar değeri metin, sayı ya da doğru/yanlış olmalı")
-    return json.dumps(deger, ensure_ascii=False)
 
 
 class SqliteDefter:
@@ -167,38 +102,38 @@ class SqliteDefter:
     # Günlük dışındaki her şeyi yazar. Ya hepsi yazılır ya hiçbiri. Başarılıysa True.
     def kaydet(self, defter: Defter) -> bool:
         try:
-            # Önce her şeyi kontrol et: tek hatalı alan varsa deftere hiç dokunma.
-            bag = (_sayi(defter.exp), _sayi(defter.seviye))
-            zamanlar = [(_metin(o, AD_SINIRI), _zaman_yaz(z)) for o, z in defter.son_exp_zamani.items()]
-            aliskanliklar = [
-                (_metin(a.durum, AD_SINIRI), _metin(a.tepki, AD_SINIRI),
-                 _sayi(a.ise_yarama), _sayi(a.deneme), _zaman_yaz(a.son_zaman))
-                for a in defter.aliskanliklar
-            ]
-            ayarlar = [(_metin(k, AD_SINIRI), _ayar_yaz(v)) for k, v in defter.ayarlar.items()]
+            # Liste ve sözlük içine sonradan eklenenler kontrolden kaçabilir, o yüzden baştan doğrula.
+            d = Defter.model_validate(defter.model_dump(warnings=False))
         except (ValueError, TypeError, AttributeError) as hata:
-            log.warning("Defter yazılmadı: %s", hata)
+            log.warning("Defter yazılmadı, sözleşmeye uymuyor (%s)", type(hata).__name__)
             return False
 
         # Günlük hariç bütün tabloları yeniler; _islem bunu tek transaction içinde çalıştırır.
         def yaz(db: sqlite3.Connection) -> None:
-            db.execute("INSERT OR REPLACE INTO bag VALUES (1, ?, ?)", bag)
+            db.execute("INSERT OR REPLACE INTO bag VALUES (1, ?, ?, ?)", (d.exp, d.seviye, d.uykuculuk))
             db.execute("DELETE FROM son_exp_zamani")
-            db.executemany("INSERT INTO son_exp_zamani VALUES (?, ?)", zamanlar)
+            db.executemany("INSERT INTO son_exp_zamani VALUES (?, ?)", d.son_exp_zamani.items())
             db.execute("DELETE FROM aliskanlik")
-            db.executemany("INSERT INTO aliskanlik VALUES (?, ?, ?, ?, ?)", aliskanliklar)
+            db.executemany(
+                "INSERT INTO aliskanlik VALUES (?, ?, ?, ?, ?)",
+                [(a.durum, a.tepki, a.ise_yarama, a.deneme, a.son_zaman) for a in d.aliskanliklar],
+            )
             db.execute("DELETE FROM ayar")
-            db.executemany("INSERT INTO ayar VALUES (?, ?)", ayarlar)
+            db.executemany(
+                "INSERT INTO ayar VALUES (?, ?)",
+                [(k, json.dumps(v, ensure_ascii=False)) for k, v in d.ayarlar.items()],
+            )
 
         return self._islem(yaz)
 
     # Günlüğe tek not ekler. Başarılıysa True. ("not" Python'da özel kelime, o yüzden "not_".)
     def not_ekle(self, not_: GunlukNotu) -> bool:
         try:
-            satir = (_zaman_yaz(not_.zaman), _metin(not_.metin, METIN_SINIRI), _metin(not_.sebep, SEBEP_SINIRI))
+            n = GunlukNotu.model_validate(not_.model_dump(warnings=False))
         except (ValueError, TypeError, AttributeError) as hata:
-            log.warning("Not yazılmadı: %s", hata)
+            log.warning("Not yazılmadı, sözleşmeye uymuyor (%s)", type(hata).__name__)
             return False
+        satir = (n.zaman, n.metin, n.sebep)
         return self._islem(lambda db: db.execute("INSERT INTO gunluk (zaman, metin, sebep) VALUES (?, ?, ?)", satir))
 
     # Bağlantı açar, iş bitince mutlaka kapatır (Windows'ta açık dosya taşınamaz).
@@ -228,10 +163,10 @@ class SqliteDefter:
                 if not self._semayi_kontrol_et(db):
                     for komut in SEMA:
                         db.execute(komut)
-                    db.execute(f"PRAGMA user_version = {SURUM}")
+                    db.execute(f"PRAGMA user_version = {DEFTER_SURUMU}")
                 yaz(db)
             return True
-        except (sqlite3.Error, _BozukDefter, OSError, OverflowError) as hata:
+        except (sqlite3.Error, _BozukDefter, OSError, OverflowError, UnicodeError) as hata:
             log.warning("Defter yazılamadı: %s", hata)
             return False
 
@@ -253,13 +188,16 @@ class SqliteDefter:
         tablolar = {s[0] for s in db.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
         if surum == 0 and not tablolar:
             return False
-        if surum != SURUM or not TABLOLAR <= tablolar:
-            raise _BozukDefter(f"beklenen sürüm {SURUM}, bulunan {surum}")
+        if surum != DEFTER_SURUMU or not SUTUNLAR.keys() <= tablolar:
+            raise _BozukDefter(f"beklenen sürüm {DEFTER_SURUMU}, bulunan {surum}")
+        for tablo, sutunlar in SUTUNLAR.items():
+            if {s[1]: s[2] for s in db.execute(f"PRAGMA table_info({tablo})")} != sutunlar:
+                raise _BozukDefter(f"{tablo} tablosunun yapısı farklı")
         return True
 
     # Tabloları okuyup Defter nesnesi kurar. Henüz bağ satırı yoksa None.
     def _oku(self, db: sqlite3.Connection) -> Defter | None:
-        bag = db.execute("SELECT exp, seviye FROM bag WHERE id = 1").fetchone()
+        bag = db.execute("SELECT exp, seviye, uykuculuk FROM bag WHERE id = 1").fetchone()
         if bag is None:
             return None
         notlar = db.execute(
@@ -268,12 +206,13 @@ class SqliteDefter:
         return Defter(
             exp=bag[0],
             seviye=bag[1],
-            son_exp_zamani={o: _zaman_oku(z) for o, z in db.execute("SELECT olay, zaman FROM son_exp_zamani")},
-            aliskanliklar=[
-                Aliskanlik(d, t, i, n, _zaman_oku(z))
-                for d, t, i, n, z in db.execute("SELECT * FROM aliskanlik ORDER BY durum, tepki")
+            uykuculuk=bag[2],
+            son_exp_zamani=dict(db.execute("SELECT olay, zaman FROM son_exp_zamani")),
+            aliskanliklar=[  # yazıldığı sırayla gelir, yoksa geri okunan liste farklı görünür
+                Aliskanlik(durum=d, tepki=t, ise_yarama=i, deneme=n, son_zaman=z)
+                for d, t, i, n, z in db.execute("SELECT * FROM aliskanlik ORDER BY rowid")
             ],
-            gunluk=[GunlukNotu(_zaman_oku(z), m, s) for z, m, s in reversed(notlar)],
+            gunluk=[GunlukNotu(zaman=z, metin=m, sebep=s) for z, m, s in reversed(notlar)],
             ayarlar={k: json.loads(v) for k, v in db.execute("SELECT anahtar, deger FROM ayar")},
         )
 

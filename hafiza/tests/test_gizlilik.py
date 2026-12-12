@@ -4,14 +4,14 @@ import re
 import sqlite3
 import struct
 import zlib
-from datetime import datetime, timezone
 from pathlib import Path
 
 import pytest
 
-from hafiza import Aliskanlik, Defter, GunlukNotu, SqliteDefter
+from contracts import Aliskanlik, Defter, GunlukNotu
+from hafiza import SqliteDefter
 
-T = datetime(2026, 12, 12, tzinfo=timezone.utc)
+T = 1765540000.0
 KOK = Path(__file__).resolve().parents[2]
 
 
@@ -39,21 +39,27 @@ YUKLER = [
 ]
 
 
-# Görüntü hangi metin alanından denenirse denensin yazılmaz.
+# Sözleşmenin kurucu kontrolünü atlayıp (model_construct) bile görüntü deftere yazılamaz.
 @pytest.mark.parametrize("yuk", YUKLER)
 def test_goruntu_hicbir_alana_girmez(tmp_path, yuk):
     a = SqliteDefter(tmp_path / "kedi.db")
     assert a.kaydet(Defter())
-    assert not a.not_ekle(GunlukNotu(T, yuk))
-    assert not a.not_ekle(GunlukNotu(T, "not", yuk))
-    for defter in (
-        Defter(exp=yuk),
-        Defter(son_exp_zamani={"x": yuk}),
-        Defter(aliskanliklar=[Aliskanlik(yuk, "t", 0, 0, T)]),
-        Defter(aliskanliklar=[Aliskanlik("d", yuk, 0, 0, T)]),
-        Defter(ayarlar={"foto": yuk}),
+    iyi_not = {"zaman": T, "metin": "not", "sebep": ""}
+    for alan in ("metin", "sebep"):
+        assert not a.not_ekle(GunlukNotu.model_construct(**{**iyi_not, alan: yuk}))
+    aliskanlik = {"durum": "d", "tepki": "t", "ise_yarama": 0, "deneme": 0, "son_zaman": T}
+    for degisen in (
+        {"exp": yuk},
+        {"seviye": yuk},
+        {"uykuculuk": yuk},
+        {"son_exp_zamani": {"x": yuk}},
+        {"son_exp_zamani": {yuk: T}},
+        {"aliskanliklar": [Aliskanlik.model_construct(**{**aliskanlik, "durum": yuk})]},
+        {"aliskanliklar": [Aliskanlik.model_construct(**{**aliskanlik, "tepki": yuk})]},
+        {"ayarlar": {"foto": yuk}},
+        {"ayarlar": {yuk: 1}},
     ):
-        assert not a.kaydet(defter)
+        assert not a.kaydet(Defter().model_copy(update=degisen)), list(degisen)
     assert a.yukle() == Defter()
 
 
@@ -64,9 +70,9 @@ def test_tablolarda_ikili_veri_yok(tmp_path):
     db = sqlite3.connect(a.yol)
     for (tablo,) in db.execute("SELECT name FROM sqlite_master WHERE type = 'table'").fetchall():
         turler = {s[2] for s in db.execute(f"PRAGMA table_info({tablo})")}
-        assert turler <= {"TEXT", "INTEGER"}, tablo
+        assert turler <= {"TEXT", "INTEGER", "REAL"}, tablo
     with pytest.raises(sqlite3.Error):
-        db.execute("INSERT INTO gunluk (zaman, metin, sebep) VALUES ('z', ?, '')", (png(),))
+        db.execute("INSERT INTO gunluk (zaman, metin, sebep) VALUES (0, ?, '')", (png(),))
     db.close()
 
 
