@@ -44,6 +44,9 @@ Beyin seçimi `.env` içinde `BEYIN=claude|sahte` (boşsa kural beyni). Simülat
   - `emotion` 7 duygudan biri (duygu etiketi). `kind` (isteğe bağlı, yoksa `mood`) ∈ `mood` (duyguya göre rastgele seçilebilir), `special` (tek seferlik tepki, sadece adıyla oynar), `move` (avatarın yürüme/oturma hareketi). Her yeni klip bu iki etiketle gelir; `motion/tests/test_klip_etiketleri.py` denetler.
   - ease ∈ `smooth, stop, linear, snap, bounce` · ≥2 kare, ilk `t_ms`=0 · pose C1 aralıklarını aşmaz.
   - Router 25 adım/sn oynatır: her 40 ms'de ara pozu (Yüz Atölyesi'yle aynı ease hesabı) `ms:40` ile C1 olarak yollar. Bir duyguya birden çok klip → router rastgele seçer. Beyin normalde sadece duygu seçer; isterse B2 `clip` ile belirli bir klibi adıyla ister.
+- **H** kedinin defteri (kalıcı hafıza, `contracts/hafiza.py`, 12 Aralık): beyin (`brain/`) hesaplar, depo (`hafiza/`) sadece saklar; ikisi de buradaki `Defter`'i kullanır, kendi sınıfını yazmaz.
+  - `Defter {surum, exp (ondalıklı ≥0), seviye (ad, ör. "Arkadaş"), son_exp_zamani{olay: Unix sn}, uykuculuk 0–1, aliskanliklar[{durum, tepki, ise_yarama, deneme, son_zaman}], gunluk[{zaman, metin ≤500, sebep ≤200}], ayarlar{ad: metin|sayı|bool}}`
+  - Bütün zamanlar Unix saniyesi (datetime yok). Depo: `yukle() -> Defter|None`, `kaydet(defter) -> bool` (günlük hariç), `not_ekle(not_) -> bool`; hiçbiri hata fırlatmaz. Kaydedilen geri okununca aynı olmalı. Görüntü/ikili/kodlanmış metin girmez. Alan değişikliği = sözleşme değişikliği + `DEFTER_SURUMU` artar.
 - Sabit listeler kapalıdır: listede olmayan değer gönderilmez, alıcı yok sayar.
 
 ## Servo eşlemesi (beta, 5 servo)
