@@ -44,6 +44,14 @@ KLIP_SUSMA = "sss_e_kulak_indirip_susma"
 KLIP_KUSUP_ARKASINI_DONME = "orta_parmaga_kusup_arkasini_donme"
 KLIP_DERIN_UYKU = "derin_uyku"  # dosya: derın_uyku.json
 KLIP_YAVAS_UYANMA = "yavas_uyanma"
+# İstek klipleri (brain/istekler.py). Hub bu adlara bakıp düşünce balonunu gösterir.
+# Dosyaları henüz yok: router bilinmeyen adı yok sayar, duyguya göre klip oynatır.
+KLIP_MAMA_ISTEME = "mama_isteme"
+KLIP_SU_ISTEME = "su_isteme"
+KLIP_OYUN_ISTEME = "oyun_isteme"
+KLIP_OKSANMA_ISTEME = "oksanma_isteme"
+KLIP_UYKU_GELDI = "uyku_geldi"
+KLIP_KUM_KIRLI = "kum_kirli"
 
 
 def _varsayilan_tepkiler() -> dict[str, Tepki]:
@@ -114,6 +122,18 @@ def _varsayilan_karsilama() -> dict[str, Tepki]:
         "kucuk": Tepki("curious", 0.4, 4, KLIP_MERAK),
         "orta": Tepki("happy", 0.65, 5, KLIP_MUTLU),
         "buyuk": Tepki("playful", 0.95, 7, KLIP_OYUN),
+    }
+
+
+def _varsayilan_istek_tepkileri() -> dict[str, Tepki]:
+    # Hub ihtiyacı -> kedinin isteği. Balon içeriği Hub'da (ör. mama_isteme: "🐟 Miyaaav!").
+    return {
+        "tokluk": Tepki("curious", 0.6, 5, KLIP_MAMA_ISTEME),
+        "su": Tepki("curious", 0.4, 4, KLIP_SU_ISTEME),
+        "eglence": Tepki("playful", 0.6, 5, KLIP_OYUN_ISTEME),
+        "bakim": Tepki("happy", 0.4, 5, KLIP_OKSANMA_ISTEME),
+        "enerji": Tepki("sleepy", 0.4, 5, KLIP_UYKU_GELDI),
+        "tuvalet": Tepki("curious", 0.3, 4, KLIP_KUM_KIRLI),
     }
 
 
@@ -245,6 +265,13 @@ class Ayarlar:
     baslangic_uykuculuk: float = 0.5  # her kedi dengeli başlar
     ilgi_hedef_saatlik: float = 6.0  # saatte bu kadar ilgi "normal": uykuculuk değişmez
     uykuculuk_adim: float = 0.03  # her şekerlemede en fazla bu kadar kayar (birkaç günde belirginleşir)
+
+    # --- İstekler (brain/istekler.py): Hub'daki ihtiyaç çubukları düşünce ---
+    istek_esigi: float = 0.3  # ihtiyaç bunun altına düşünce kedi ister (0 kötü ... 1 iyi)
+    istek_tekrar_s: float = 300.0  # aynı istek 5 dk dolmadan tekrarlanmaz
+    # Birden çok ihtiyaç aynı derecede düşükse bu sırayla öncelik verilir.
+    istek_sirasi: tuple[str, ...] = ("tokluk", "su", "tuvalet", "eglence", "bakim", "enerji")
+    istek_tepkileri: dict[str, Tepki] = field(default_factory=_varsayilan_istek_tepkileri)
 
     # --- Bağ (EXP) ve seviye (brain/bag.py) ---
     exp_tekrar_s: float = 60.0  # aynı iyi olay bu sürede en fazla bir kez EXP verir

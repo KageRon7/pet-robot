@@ -28,7 +28,7 @@ import random
 import threading
 from dataclasses import dataclass, field
 
-from brain import bag, oyun, uyku_karakteri
+from brain import bag, istekler, oyun, uyku_karakteri
 from brain.hafiza import BellekKapi, Defter, HafizaKapisi, varsayilan_kapi
 from brain.oyun import OyunDurumu
 from contracts import BrainContext, Decision
@@ -84,6 +84,7 @@ class BeyinDurumu:
     uyku_bitis: float = 0.0  # şekerlemenin planlanan bitişi
     uyanik_sure: float = 0.0  # son şekerlemeden beri kullanıcı masadayken uyanık geçen süre (sn)
     sekerleme_esigi: float | None = None  # uyanık süre bunu geçince şekerleme başlar (rastgele)
+    son_istek: dict[str, float] = field(default_factory=dict)  # ihtiyaç adı -> en son istendiği an
     ilgi_sayisi: int = 0  # son şekerlemeden beri kedinin tepki verdiği iyi olay sayısı (uyku karakteri için)
 
 
@@ -599,6 +600,19 @@ class DavranisBeyni:
                 self.durum = BeyinDurumu()
                 return Decision.idle("Hata, bekleme durumu")
 
+    # Hub'daki ihtiyaçlara bakıp kedinin bir şey isteyip istemeyeceğine karar verir (None: istemiyor).
+    # Uyuyan ya da küs kedi istemez. Hata olursa None döner; beyin çökmez.
+    def istek(self, ihtiyaclar: dict[str, float], zaman: float) -> Decision | None:
+        with self._kilit:
+            try:
+                d = self.durum
+                return istekler.istek_sec(
+                    ihtiyaclar, zaman, d.son_istek, self.ayarlar, uyuyor=d.basamak == UYKU, kus=d.basamak == KOSE
+                )
+            except Exception as hata:
+                log.warning("İstek kararı hata verdi (%r), istek yok", hata)
+                return None
+
     # Durumu sıfırlar (testlerde ve elle denemede işe yarar). Defter (bağ) silinmez.
     def sifirla(self) -> None:
         with self._kilit:
@@ -639,6 +653,14 @@ def sifirla(ayarlar: Ayarlar | None = None, tohum: int | None = None, kapi: Hafi
     """Küresel beyni baştan kurar (ayar değiştirmek ya da testler için). kapı yoksa bellek defteri."""
     global _beyin
     _beyin = DavranisBeyni(ayarlar or VARSAYILAN, tohum, kapi)
+
+
+def istek(ihtiyaclar: dict[str, float], zaman: float) -> Decision | None:
+    """Hub ihtiyaçları değişince çağrılır. Kedi bir şey istiyorsa klip adıyla Decision, yoksa None."""
+    try:
+        return _beyin.istek(ihtiyaclar, zaman)
+    except Exception:
+        return None
 
 
 def bag_durumu() -> dict:
