@@ -21,6 +21,7 @@ Kedinin hangi duyguyu yaşayacağına karar veren kısım. Girdisi Sözleşme B1
 | `tests/test_claude_beyin.py` | Claude beyninin testleri. Sahte Claude ile çalışır, anahtar gerekmez. |
 | `hafiza.py` | Hafıza kapısı: kedinin defterini `yukle()` ile açar, `kaydet()` ile yazar. Şimdilik bellek (`BellekKapi`) ya da JSON dosyası (`JsonKapi`); SQLite gelince sadece kapının arkası değişir. |
 | `bag.py` | Bağ (EXP) ve seviye hesabı. EXP = şiddet × yön; aynı iyi olay dakikada bir; kötü olay EXP düşürmez. |
+| `istekler.py` | Kedinin istekleri: Hub'daki ihtiyaç düşünce (mama, su, oyun...) klip adıyla istek kararı. |
 | `uyku_karakteri.py` | Kedinin uykuculuğu: kullanıcının ilgisiyle şekillenir, şekerleme sürelerini belirler. |
 | `tests/test_hafiza.py`, `tests/test_bag.py`, `tests/test_sekerleme.py` | Hafıza kapısı, EXP ve şekerleme testleri. |
 
@@ -146,3 +147,22 @@ Durumsal kısımlar:
 - Kod hata yakalayıp sessizce `idle` döndüğü için, kodda yazım hatası olursa kedi hata göstermeden `idle` kalır. Testte "Hata, bekleme durumu" yazısı görürsen sebebi budur.
 - `tests/fake_brain.py` henüz `Decision` değil düz sözlük döndürür.
 - Sahte olay üreteci (`tools/fake_events`) her olayda bağlam kurduğu için "olay yok" durumunu üretmez. O durumu denemek için `kurallar.py`'nin test bloğuna bak.
+
+## İstekler (düşünce balonu)
+
+Hub'daki ihtiyaç çubukları (0 kötü … 1 iyi) eşiğin (0.3) altına düşünce kedi bir şey ister. Beyin sadece kararı ve klip adını verir; Hub o ada göre düşünce balonunu gösterir. Balonun içeriği ve çizimi Hub ekibinindir. Ses yok, kullanıcıya yazı da gösterilmez.
+
+| İhtiyaç | Klip adı | Önerilen balon |
+|---|---|---|
+| `tokluk` | `mama_isteme` | 🐟 Miyaaav! |
+| `su` | `su_isteme` | 💧 Mrrp? |
+| `eglence` | `oyun_isteme` | 🧶 Ek-ek-ek! |
+| `bakim` | `oksanma_isteme` | ❤️ Prrrr… |
+| `enerji` | `uyku_geldi` | 💤 Mmyaahh… |
+| `tuvalet` | `kum_kirli` | 💩 Mrrrau… |
+
+Olaylara verilen tepkilerin balonları da Hub'da var olan klip adlarıyla eşlenebilir: karşılama (✨ Mrrrp!), küsme `orta_parmaga_kusup_arkasini_donme` (😾 …), mutluluk (😊 Prrr prrr).
+
+- En düşük ihtiyaç istenir; aynı istek 5 dk dolmadan tekrarlanmaz.
+- Uyuyan ya da küs kedi istemez. İstek EXP vermez; karşılanmazsa ceza yok.
+- Kullanım: `brain.davranis.istek({"tokluk": 0.2, ...}, zaman)` → `Decision` ya da `None`. Hub'ın bunu beyne nasıl ileteceği (A2 mi B1 mi) Ferhat'ın kararına bağlı.
