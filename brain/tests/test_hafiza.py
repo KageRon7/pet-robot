@@ -172,3 +172,12 @@ def test_deftere_sadece_sayi_ve_metin_girer(tmp_path):
             assert not (isinstance(x, str) and len(x) > 200)
 
     dolas(veri)
+
+
+def test_uykuculuk_saklanir_eksikse_dengeli():
+    assert sozlukten_defter({"surum": DEFTER_SURUMU, "exp": 5}).uykuculuk == 0.5
+    assert sozlukten_defter({"surum": DEFTER_SURUMU, "exp": 5, "uykuculuk": "x"}).uykuculuk == 0.5
+    assert sozlukten_defter({"surum": DEFTER_SURUMU, "exp": 5, "uykuculuk": 7}).uykuculuk == 1.0
+    kapi = BellekKapi()
+    kapi.kaydet(Defter(exp=5.0, uykuculuk=0.2))
+    assert kapi.yukle().uykuculuk == 0.2

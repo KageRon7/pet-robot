@@ -31,7 +31,9 @@ def seviye_bul(exp: float, ay: Ayarlar) -> str:
 
 def yeni_defter(ay: Ayarlar) -> Defter:
     """Sıfırdan başlayan kedinin defteri: başlangıç EXP'si ve ona göre seviye."""
-    return Defter(exp=ay.baslangic_exp, seviye=seviye_bul(ay.baslangic_exp, ay))
+    return Defter(
+        exp=ay.baslangic_exp, seviye=seviye_bul(ay.baslangic_exp, ay), uykuculuk=ay.baslangic_uykuculuk
+    )
 
 
 def exp_kazan(defter: Defter, anahtar: str, siddet: float, yon: float, zaman: float, ay: Ayarlar) -> float:
