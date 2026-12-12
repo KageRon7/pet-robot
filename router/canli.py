@@ -129,13 +129,23 @@ def pencereyi_izle(kok, bitti: threading.Event) -> None:
         kok.after(200, pencereyi_izle, kok, bitti)
 
 
+def robot_adresi(argv: list[str]) -> str | None:
+    if "--robot" in argv:
+        i = argv.index("--robot")
+        return argv[i + 1] if i + 1 < len(argv) else None
+    if "--esp32" in argv:
+        return "rfc2217://localhost:4000"
+    return None
+
+
 if __name__ == "__main__":
     bitti = threading.Event()
-    if "--esp32" in sys.argv:
-        # Wokwi'deki ESP32'ye bağlanır (rfc2217://localhost:4000); simülatör penceresi açılmaz.
+    adres = robot_adresi(sys.argv)
+    if adres:
+        # Gerçek robot (COM5) ya da Wokwi; simülatör penceresi açılmaz.
         from router.hal import ESP32HAL
 
-        animasyon.hal_ayarla(ESP32HAL())
+        animasyon.hal_ayarla(ESP32HAL(adres))
         asyncio.run(main(bitti))
     elif "--penceresiz" in sys.argv:
         asyncio.run(main(bitti))
