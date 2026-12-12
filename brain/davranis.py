@@ -16,6 +16,7 @@ Eski kural tablosu her çağrıda sıfırdan başlıyordu. Bu beyin durumu kendi
 
 None "hiçbir şey yapma" demektir: çalan animasyon kesilmez.
 Zaman kaynağı her zaman b1.now'dır (testte saati biz ilerletiriz).
+Bağ (EXP) ve seviye brain/bag.py'de hesaplanır, defter brain/hafiza.py kapısından yüklenip kaydedilir.
 Ayarların hepsi brain/ayarlar.py içindedir.
 """
 
@@ -27,7 +28,8 @@ import random
 import threading
 from dataclasses import dataclass, field
 
-from brain import oyun
+from brain import bag, oyun
+from brain.hafiza import BellekKapi, Defter, HafizaKapisi, varsayilan_kapi
 from brain.oyun import OyunDurumu
 from contracts import BrainContext, Decision
 
@@ -212,9 +214,17 @@ def _koseden_cikabilir(d: BeyinDurumu, ad: str, mt: float, ay: Ayarlar) -> bool:
 
 
 def _olay_isle(
-    d: BeyinDurumu, ad: str, mt: float, taze: bool, rng: random.Random, ay: Ayarlar, label: str | None = None
+    d: BeyinDurumu,
+    ad: str,
+    mt: float,
+    taze: bool,
+    rng: random.Random,
+    ay: Ayarlar,
+    label: str | None = None,
+    defter: Defter | None = None,
 ) -> Decision | None:
     # Tek bir yeni olayı işler: varlık, ruh hali, alışma güncellenir; tepki varsa Decision döner.
+    # defter verilirse kedinin tepkisinden EXP hesaplanıp deftere işlenir (bag.exp_kazan).
     yokluk_s = None
     if ad == "user_arrived" and d.ayrilma_zamani is not None:
         yokluk_s = mt - d.ayrilma_zamani
@@ -299,6 +309,12 @@ def _olay_isle(
             return None
 
     siddet = tepki.siddet * carpan * (1.0 + ay.ruh_siddet_etkisi * d.ruh_hali)
+    if defter is not None and onceki_basamak != UYKU:
+        # Uyuyan kedi EXP kazanmaz: onu uyandıran olay da EXP getirmez.
+        # EXP = şiddet × yön. Şiddet seviye etkisinden önceki hali (ileride seviye davranışı
+        # değiştirse bile EXP kendini beslemesin). Kötü olay (yön ≤ 0) EXP'yi değiştirmez.
+        anahtar = f"{ad}:{label}" if label else ad
+        bag.exp_kazan(defter, anahtar, _sinirla(siddet, 0.0, 1.0), ay.ruh_etkisi.get(ad, 0.0), mt, ay)
     karar = _karar_yap(tepki, siddet, sebep)
     d.son_olay_karari = karar
     d.son_olay_karar_zamani = mt
@@ -362,8 +378,18 @@ def _zamana_bagli(d: BeyinDurumu, t: float, rng: random.Random, ay: Ayarlar) -> 
 # --------------------------------------------------------------------------- çekirdek
 
 
-def adim(d: BeyinDurumu, b1: BrainContext, rng: random.Random, ay: Ayarlar, tik: bool = False) -> Decision | None:
-    """Durumu (d) günceller ve karar döner; tepki yoksa None. Durumu doğrudan değiştirir."""
+def adim(
+    d: BeyinDurumu,
+    b1: BrainContext,
+    rng: random.Random,
+    ay: Ayarlar,
+    tik: bool = False,
+    defter: Defter | None = None,
+) -> Decision | None:
+    """Durumu (d) günceller ve karar döner; tepki yoksa None. Durumu doğrudan değiştirir.
+
+    defter verilirse olaylardan kazanılan EXP ona işlenir (defter de doğrudan değişir).
+    """
     t = b1.now.timestamp()
     if d.son_zaman is None or t < d.son_zaman - SAAT_GERI_TOLERANSI_S:
         _bastan_kur(d, t, rng, ay)
@@ -410,7 +436,7 @@ def adim(d: BeyinDurumu, b1: BrainContext, rng: random.Random, ay: Ayarlar, tik:
     for mt, ad, ago_s, label in yeniler:
         taze = ago_s <= ay.taze_olay_s
         taze_var = taze_var or taze
-        k = _olay_isle(d, ad, mt, taze, rng, ay, label)
+        k = _olay_isle(d, ad, mt, taze, rng, ay, label, defter)
         if k is not None:
             karar = k  # aynı anda birden çok olay gelirse en yenisi kazanır
     if taze_var:
@@ -435,27 +461,59 @@ def adim(d: BeyinDurumu, b1: BrainContext, rng: random.Random, ay: Ayarlar, tik:
 class DavranisBeyni:
     """Durumu tutan tek nesne. Kilitli: router beyni ayrı thread'lerden çağırabilir."""
 
-    # Ayarları ve rastgelelik kaynağını alır. tohum verilirse davranış tekrarlanabilir olur.
-    def __init__(self, ayarlar: Ayarlar = VARSAYILAN, tohum: int | None = None) -> None:
+    # Ayarları, rastgelelik kaynağını ve hafıza kapısını alır. tohum verilirse davranış
+    # tekrarlanabilir olur. kapı verilmezse bellekte çalışır (program kapanınca unutur).
+    def __init__(
+        self, ayarlar: Ayarlar = VARSAYILAN, tohum: int | None = None, kapi: HafizaKapisi | None = None
+    ) -> None:
         self.ayarlar = ayarlar
         self._rng = random.Random(tohum)
         self._kilit = threading.Lock()
         self.durum = BeyinDurumu()
+        self.kapi = kapi if kapi is not None else BellekKapi()
+        self.defter = self._defteri_ac()
 
-    # Bağlamı işler. Durum önce kopyada güncellenir; hata olursa temiz başlanır ve idle döner.
+    # Açılışta defteri kapıdan yükler. Defter yoksa, bozuksa ya da kapı hata verirse kedi
+    # sıfırdan başlar; beyin asla çökmez. Seviye her zaman EXP'den yeniden hesaplanır.
+    def _defteri_ac(self) -> Defter:
+        try:
+            defter = self.kapi.yukle()
+        except Exception as hata:
+            log.warning("Hafıza yüklenemedi (%r), kedi sıfırdan başlıyor", hata)
+            defter = None
+        if defter is None:
+            return bag.yeni_defter(self.ayarlar)
+        defter.seviye = bag.seviye_bul(defter.exp, self.ayarlar)
+        return defter
+
+    # Defteri kapıya yazar. Yazılamazsa sadece loglar; kedi bellekteki defterle devam eder.
+    def _defteri_kaydet(self) -> None:
+        try:
+            if not self.kapi.kaydet(self.defter):
+                log.warning("Hafıza kaydedilemedi, bellekteki defterle devam ediliyor")
+        except Exception as hata:
+            log.warning("Hafıza kaydedilemedi (%r), bellekteki defterle devam ediliyor", hata)
+
+    # Bağlamı işler. Durum ve defter önce kopyada güncellenir; hata olursa durum temiz
+    # başlar ve idle döner, ama defter (EXP) korunur: beynin hatası bağı silmez.
+    # Defter değiştiyse (EXP kazanıldıysa) kapıya kaydedilir.
     def isle(self, b1: BrainContext, tik: bool = False) -> Decision | None:
         with self._kilit:
             try:
                 kopya = copy.deepcopy(self.durum)
-                karar = adim(kopya, b1, self._rng, self.ayarlar, tik)
+                defter_kopya = copy.deepcopy(self.defter)
+                karar = adim(kopya, b1, self._rng, self.ayarlar, tik, defter_kopya)
                 self.durum = kopya
+                if defter_kopya != self.defter:
+                    self.defter = defter_kopya
+                    self._defteri_kaydet()
                 return karar
             except Exception as hata:
                 log.warning("Davranış beyni hata verdi (%r), durum sıfırlanıp idle'a düşülüyor", hata)
                 self.durum = BeyinDurumu()
                 return Decision.idle("Hata, bekleme durumu")
 
-    # Durumu sıfırlar (testlerde ve elle denemede işe yarar).
+    # Durumu sıfırlar (testlerde ve elle denemede işe yarar). Defter (bağ) silinmez.
     def sifirla(self) -> None:
         with self._kilit:
             self.durum = BeyinDurumu()
@@ -463,7 +521,7 @@ class DavranisBeyni:
 
 # --------------------------------------------------------------------------- dışarıya açılan fonksiyonlar
 
-_beyin = DavranisBeyni()
+_beyin = DavranisBeyni(kapi=varsayilan_kapi())
 
 
 def decide(b1: BrainContext) -> Decision:
@@ -491,7 +549,13 @@ def tik(b1: BrainContext) -> Decision | None:
         return Decision.idle("Hata, bekleme durumu")
 
 
-def sifirla(ayarlar: Ayarlar | None = None, tohum: int | None = None) -> None:
-    """Küresel beyni baştan kurar (ayar değiştirmek ya da testler için)."""
+def sifirla(ayarlar: Ayarlar | None = None, tohum: int | None = None, kapi: HafizaKapisi | None = None) -> None:
+    """Küresel beyni baştan kurar (ayar değiştirmek ya da testler için). kapı yoksa bellek defteri."""
     global _beyin
-    _beyin = DavranisBeyni(ayarlar or VARSAYILAN, tohum)
+    _beyin = DavranisBeyni(ayarlar or VARSAYILAN, tohum, kapi)
+
+
+def bag_durumu() -> dict:
+    """Bağ sayfası için beynin bildiği EXP ve seviye. Ekran sadece bunu gösterir, kendisi hesaplamaz."""
+    defter = _beyin.defter
+    return {"exp": defter.exp, "seviye": defter.seviye}

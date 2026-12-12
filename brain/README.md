@@ -19,6 +19,20 @@ Kedinin hangi duyguyu yaşayacağına karar veren kısım. Girdisi Sözleşme B1
 | `tests/fake_brain.py` | Faz 0 sahte beyni. Girdiye bakmadan rastgele bir duygu seçer. |
 | `claude_beyin.py` | Claude beyni (Ferhat). Bağlamı Claude'a sorar; cevap bozuk, geç ya da hatalıysa kural beynine döner. |
 | `tests/test_claude_beyin.py` | Claude beyninin testleri. Sahte Claude ile çalışır, anahtar gerekmez. |
+| `hafiza.py` | Hafıza kapısı: kedinin defterini `yukle()` ile açar, `kaydet()` ile yazar. Şimdilik bellek (`BellekKapi`) ya da JSON dosyası (`JsonKapi`); SQLite gelince sadece kapının arkası değişir. |
+| `bag.py` | Bağ (EXP) ve seviye hesabı. EXP = şiddet × yön; aynı iyi olay dakikada bir; kötü olay EXP düşürmez. |
+| `tests/test_hafiza.py`, `tests/test_bag.py` | Hafıza kapısı ve EXP testleri. |
+
+## Hafıza ve bağ (EXP)
+
+Kedi her iyi olaya verdiği tepkiden EXP kazanır: `EXP = şiddet × yön`. Şiddet beynin tepkiye verdiği güç (puan × alışma × keyif), yön ise `ayarlar.ruh_etkisi` tablosu. Kurallar:
+
+- Tepki yoksa EXP yok. Aynı iyi olay dakikada en fazla bir kez EXP verir; farklı olaylar ve farklı eşyalar birbirini beklemez.
+- Kötü olay (orta parmak, kızgınlık) EXP düşürmez; kedi sadece küser.
+- Uyku, sıkılma ve yokluk EXP'yi değiştirmez.
+- Seviyeyi beyin EXP'den kendisi hesaplar (`ayarlar.seviyeler`); B1 değişmez. Yeni kedi 30 EXP ile "Tanıdık" başlar.
+
+Defter yoksa, bozuksa ya da kapı hata verirse beyin çökmez, kedi sıfırdan başlar. Bozuk JSON dosyası silinmez, `.bozuk` uzantısıyla kenara alınır. Kalıcı hafıza için `.env`'e `HAFIZA_DOSYASI=veri/kedi_defteri.json` yaz; boşsa kedi bellekte çalışır ve kapanınca unutur. Bağ sayfası `brain.davranis.bag_durumu()` ile EXP ve seviyeyi okur, kendisi hesaplamaz.
 
 ## Claude beyni
 
