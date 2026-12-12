@@ -223,6 +223,18 @@ class Ayarlar:
     kendi_eylem_aralik_s: tuple[float, float] = (60.0, 180.0)
     tekrar_karar_s: float = 3.0  # aynı olay için ikinci çağrıda aynı karar döner
 
+    # --- Bağ (EXP) ve seviye (brain/bag.py) ---
+    exp_tekrar_s: float = 60.0  # aynı iyi olay bu sürede en fazla bir kez EXP verir
+    baslangic_exp: float = 30.0  # sıfırdan başlayan kedi "Tanıdık" seviyesinde başlar
+    # (alt sınır EXP, seviye adı), küçükten büyüğe. Belgedeki tablo.
+    seviyeler: tuple[tuple[float, str], ...] = (
+        (0.0, "Çekingen"),
+        (30.0, "Tanıdık"),
+        (120.0, "Arkadaş"),
+        (300.0, "Yakın dost"),
+        (600.0, "Can dostu"),
+    )
+
     # --- Tepkiler ---
     tepkiler: dict[str, Tepki] = field(default_factory=_varsayilan_tepkiler)
     esya_tepkileri: dict[str, Tepki] = field(default_factory=_varsayilan_esya_tepkileri)
